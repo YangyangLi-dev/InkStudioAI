@@ -10,7 +10,6 @@ export default defineConfig({
       exclude: [
         "src/composite.ts",
         "src/watermark.ts",
-        "src/stencil.ts",
         "src/index.ts",
         "vitest.config.ts",
         "node_modules/**",

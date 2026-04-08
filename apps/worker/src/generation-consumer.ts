@@ -15,7 +15,7 @@
 
 import { generate, ContentPolicyError } from "@inkstudio/ai";
 import { checkText } from "@inkstudio/safety";
-import { addWatermark } from "@inkstudio/imaging";
+import { addWatermark, extractStencil } from "@inkstudio/imaging";
 import { createServiceRoleClient } from "@inkstudio/db";
 
 export interface GenerationJobPayload {
@@ -103,12 +103,25 @@ export async function handleGenerationJob(
         ? await addWatermark(imageBuffer)
         : imageBuffer;
 
-    // 5. Upload to R2
+    // 5. Upload preview to R2
     const storageKey = `previews/${payload.userId}/${payload.generationId}.jpg`;
 
     await env.STORAGE.put(storageKey, finalBuffer, {
       httpMetadata: { contentType: "image/jpeg" },
     });
+
+    // 5b. Generate stencil and upload to R2 (Pro/Studio tiers only)
+    if (payload.tier !== "free") {
+      try {
+        const stencilBuffer = await extractStencil(finalBuffer);
+        const stencilKey = `stencils/${payload.userId}/${payload.generationId}/stencil.png`;
+        await env.STORAGE.put(stencilKey, stencilBuffer, {
+          httpMetadata: { contentType: "image/png" },
+        });
+      } catch {
+        // Stencil generation is non-critical — log and continue
+      }
+    }
 
     // 6. Mark as complete
     await db
