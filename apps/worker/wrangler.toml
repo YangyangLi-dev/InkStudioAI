@@ -1,0 +1,17 @@
+name = "inkstudio-worker"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[queues.consumers]]
+queue = "generation-queue"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+
+[[r2_buckets]]
+binding = "STORAGE"
+bucket_name = "inkstudio-previews"
+
+[vars]
+REPLICATE_MOCK = "0"

@@ -116,6 +116,43 @@ importers:
         specifier: ^3.0.5
         version: 3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3)
 
+  apps/worker:
+    dependencies:
+      '@inkstudio/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@inkstudio/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@inkstudio/imaging':
+        specifier: workspace:*
+        version: link:../../packages/imaging
+      '@inkstudio/safety':
+        specifier: workspace:*
+        version: link:../../packages/safety
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.20241230.0
+        version: 4.20260408.1
+      '@vitest/coverage-v8':
+        specifier: ^3.0.5
+        version: 3.2.4(vitest@3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3))
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3)
+      wrangler:
+        specifier: ^3.105.1
+        version: 3.114.17(@cloudflare/workers-types@4.20260408.1)
+
+  packages/ai:
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: ^3.0.5
+        version: 3.2.4(vitest@3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3))
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3)
+
   packages/contracts:
     dependencies:
       '@hono/zod-openapi':
@@ -157,6 +194,15 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.17
+      '@vitest/coverage-v8':
+        specifier: ^3.0.5
+        version: 3.2.4(vitest@3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3))
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3)
+
+  packages/safety:
+    devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.0.5
         version: 3.2.4(vitest@3.2.4(@types/node@22.19.17)(jsdom@26.1.0)(yaml@2.8.3))

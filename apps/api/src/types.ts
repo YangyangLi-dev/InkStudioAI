@@ -9,5 +9,7 @@ export type AppEnv = {
     STORAGE: R2Bucket;
     RATE_LIMIT: KVNamespace;
     GENERATION_QUEUE: Queue;
+    /** Phase 1F: set to "1" in tests to simulate quota exhaustion */
+    QUOTA_EXHAUSTED?: string;
   };
 };

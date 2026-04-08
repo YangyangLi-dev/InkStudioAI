@@ -1,11 +1,31 @@
 /**
- * composite.ts — Placeholder for Phase 1F
+ * composite.ts — Tattoo design compositing onto reference photos.
  *
- * Will implement tattoo design compositing onto reference photos:
- * - Overlay generation result onto user photo
- * - Perspective correction
- * - Blending modes
+ * Uses sharp to composite an overlay image on top of a background photo.
  */
 
-// Phase 1F implementation goes here
-export {};
+import sharp from "sharp";
+
+/**
+ * Overlays an image buffer on top of a background photo.
+ *
+ * @param background - Background photo buffer (JPEG/PNG).
+ * @param overlay - Overlay image buffer (PNG with transparency recommended).
+ * @returns Composited image as JPEG buffer.
+ */
+export async function overlayOnPhoto(
+  background: Buffer,
+  overlay: Buffer
+): Promise<Buffer> {
+  const result = await sharp(background)
+    .composite([
+      {
+        input: overlay,
+        blend: "multiply",
+      },
+    ])
+    .jpeg({ quality: 90 })
+    .toBuffer();
+
+  return result;
+}

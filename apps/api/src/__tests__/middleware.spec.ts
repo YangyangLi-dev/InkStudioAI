@@ -255,9 +255,10 @@ describe("Stub routes", () => {
     expect(res.status).toBe(501);
   });
 
-  it("GET /api/generations → 501", async () => {
+  it("GET /api/generations → 404 (stub replaced by real routes in Phase 1F)", async () => {
     const res = await authedGet("/api/generations");
-    expect(res.status).toBe(501);
+    // Phase 1F replaced the 501 stub with real routes — GET / is no longer defined
+    expect(res.status).toBe(404);
   });
 
   it("GET /api/billing → 501", async () => {
