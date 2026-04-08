@@ -7,6 +7,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "lcov"],
+      exclude: ["next.config.ts", "**/*.config.*"],
       thresholds: {
         lines: 80,
         functions: 80,

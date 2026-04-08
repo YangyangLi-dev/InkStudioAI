@@ -27,6 +27,36 @@ export class ApiError extends Error {
   }
 }
 
+// ─── Utilities ────────────────────────────────────────────────────────────────
+
+/**
+ * Safely normalise all HeadersInit variants into a plain Record<string,string>.
+ *
+ * HeadersInit = string[][] | Record<string, string> | Headers
+ */
+function normalizeHeaders(
+  init: HeadersInit | undefined,
+): Record<string, string> {
+  if (!init) return {};
+
+  // Headers instance
+  if (init instanceof Headers) {
+    const result: Record<string, string> = {};
+    init.forEach((value, key) => {
+      result[key] = value;
+    });
+    return result;
+  }
+
+  // Array of [name, value] tuples
+  if (Array.isArray(init)) {
+    return Object.fromEntries(init);
+  }
+
+  // Plain object
+  return { ...init };
+}
+
 // ─── Core fetch wrapper ───────────────────────────────────────────────────────
 
 async function apiFetch<TSchema extends z.ZodTypeAny>(
@@ -39,7 +69,7 @@ async function apiFetch<TSchema extends z.ZodTypeAny>(
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(options.headers as Record<string, string>),
+    ...normalizeHeaders(options.headers),
   };
 
   if (token !== null) {
