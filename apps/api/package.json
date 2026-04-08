@@ -1,0 +1,32 @@
+{
+  "name": "@inkstudio/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc --project tsconfig.json --noEmit",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "vitest run --coverage",
+    "lint": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.0.0",
+    "@aws-sdk/s3-request-presigner": "^3.0.0",
+    "@hono/zod-openapi": "^0.18.3",
+    "@inkstudio/billing": "workspace:*",
+    "@inkstudio/contracts": "workspace:*",
+    "@inkstudio/db": "workspace:*",
+    "@inkstudio/imaging": "workspace:*",
+    "hono": "^4.7.7",
+    "jose": "^6.2.2",
+    "stripe": "^17.7.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241230.0",
+    "@vitest/coverage-v8": "^3.0.5",
+    "vitest": "^3.0.5",
+    "wrangler": "^3.105.1"
+  }
+}

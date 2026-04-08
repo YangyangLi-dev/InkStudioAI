@@ -1,0 +1,256 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InkStudio API",
+    "version": "0.1.0",
+    "description": "The Tattoo Certainty Engine API"
+  },
+  "servers": [
+    {
+      "url": "https://api.inkstudio.ai",
+      "description": "Production"
+    },
+    {
+      "url": "http://localhost:8787",
+      "description": "Local development"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "createdAt",
+          "deletedAt"
+        ]
+      },
+      "Photo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storageKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "consentGivenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "storageKey",
+          "uploadedAt",
+          "consentGivenAt"
+        ]
+      },
+      "GenerationRequest": {
+        "type": "object",
+        "properties": {
+          "photoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "traditional",
+              "neo-traditional",
+              "realism",
+              "watercolor",
+              "blackwork",
+              "geometric",
+              "japanese",
+              "tribal",
+              "new-school",
+              "fine-line"
+            ]
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "photoId",
+          "prompt",
+          "style",
+          "elements"
+        ]
+      },
+      "GenerationResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "complete",
+              "failed",
+              "blocked"
+            ]
+          },
+          "resultUrl": {
+            "type": "string",
+            "nullable": true,
+            "format": "uri"
+          },
+          "seed": {
+            "type": "integer",
+            "nullable": true
+          },
+          "modelVersion": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "resultUrl",
+          "seed",
+          "modelVersion"
+        ]
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stripeCustomerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "stripeSubscriptionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro",
+              "studio"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "canceled",
+              "past_due"
+            ]
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "stripeCustomerId",
+          "stripeSubscriptionId",
+          "tier",
+          "status",
+          "currentPeriodEnd"
+        ]
+      },
+      "Entitlement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro",
+              "studio"
+            ]
+          },
+          "generationsUsed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "generationsLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "resetAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "tier",
+          "generationsUsed",
+          "generationsLimit",
+          "resetAt"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {}
+}
