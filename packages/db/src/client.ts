@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createBrowserClient as createSupabaseBrowserClient } from '@supabase/ssr';
 import type { Database } from './types.js';
 
 /**
@@ -71,4 +72,23 @@ export function createUserClient(accessToken: string): SupabaseClient<Database> 
   });
 
   return client;
+}
+
+/**
+ * Creates a Supabase browser client using @supabase/ssr.
+ * Use this in Next.js Client Components for cookie-based session management.
+ * Reads NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.
+ */
+export function createBrowserClient() {
+  const url = process.env['NEXT_PUBLIC_SUPABASE_URL'];
+  const anonKey = process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'];
+
+  if (!url) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL environment variable is required');
+  }
+  if (!anonKey) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_ANON_KEY environment variable is required');
+  }
+
+  return createSupabaseBrowserClient<Database>(url, anonKey);
 }

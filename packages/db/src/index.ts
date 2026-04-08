@@ -1,4 +1,4 @@
-export { createAnonClient, createServiceRoleClient, createUserClient } from './client.js';
+export { createAnonClient, createServiceRoleClient, createUserClient, createBrowserClient } from './client.js';
 export type {
   Database,
   Json,
