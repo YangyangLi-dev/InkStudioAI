@@ -32,6 +32,31 @@ vi.mock("@inkstudio/db", () => ({
   createServiceRoleClient: mockCreateServiceRoleClient,
 }));
 
+// ── Billing mock ───────────────────────────────────────────────────────────
+
+const mockCanGenerate = vi.hoisted(() => vi.fn().mockReturnValue(true));
+
+class MockQuotaExceededError extends Error {
+  tier: string;
+  limit: number;
+  constructor(tier: string, limit: number) {
+    super("Quota exceeded");
+    this.name = "QuotaExceededError";
+    this.tier = tier;
+    this.limit = limit;
+  }
+}
+
+vi.mock("@inkstudio/billing", () => ({
+  canGenerate: mockCanGenerate,
+  QuotaExceededError: MockQuotaExceededError,
+  TIER_LIMITS: {
+    free: { generationsLimit: 3 },
+    pro: { generationsLimit: 100 },
+    studio: { generationsLimit: 500 },
+  },
+}));
+
 // ── Queue mock ─────────────────────────────────────────────────────────────
 
 const mockQueueSend = vi.fn().mockResolvedValue(undefined);
@@ -74,24 +99,41 @@ function setupDefaultDbMocks() {
   });
 
   mockGenerationSelect.mockReturnValue({
-    eq: vi.fn().mockReturnThis(),
-    single: vi.fn().mockResolvedValue({
-      data: {
-        id: MOCK_GENERATION_ID,
-        status: "complete",
-        result_storage_key: `previews/${TEST_USER_ID}/${MOCK_GENERATION_ID}.jpg`,
-        created_at: new Date().toISOString(),
-        seed: 42,
-        model_version: "mock-version",
-      },
-      error: null,
+    eq: vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({
+        data: {
+          id: MOCK_GENERATION_ID,
+          status: "complete",
+          result_storage_key: `previews/${TEST_USER_ID}/${MOCK_GENERATION_ID}.jpg`,
+          created_at: new Date().toISOString(),
+          seed: 42,
+          model_version: "mock-version",
+        },
+        error: null,
+      }),
     }),
   });
 
-  mockFrom.mockImplementation((_table: string) => ({
-    insert: mockGenerationInsert,
-    select: mockGenerationSelect,
-  }));
+  // Entitlement select mock (for the canGenerate check in generations route)
+  const mockEntitlementSelect = vi.fn().mockReturnValue({
+    eq: vi.fn().mockReturnValue({
+      single: vi.fn().mockResolvedValue({
+        data: { tier: "free", generations_used: 0, generations_limit: 3 },
+        error: null,
+      }),
+    }),
+  });
+
+  mockFrom.mockImplementation((table: string) => {
+    if (table === "entitlements") {
+      return { select: mockEntitlementSelect };
+    }
+    return {
+      insert: mockGenerationInsert,
+      select: mockGenerationSelect,
+    };
+  });
 
   mockCreateServiceRoleClient.mockReturnValue({ from: mockFrom });
 }
@@ -112,6 +154,7 @@ describe("POST /v1/generations", () => {
     vi.clearAllMocks();
     setupDefaultDbMocks();
     mockQueueSend.mockResolvedValue(undefined);
+    mockCanGenerate.mockReturnValue(true);
   });
 
   it("rejects unauthenticated request → 401", async () => {
@@ -169,8 +212,13 @@ describe("POST /v1/generations", () => {
     });
   });
 
-  it("returns 402 when entitlement quota exhausted (QUOTA_EXHAUSTED=1)", async () => {
+  it("returns 402 when entitlement quota exhausted", async () => {
     const token = await signToken();
+
+    // Make canGenerate throw QuotaExceededError
+    mockCanGenerate.mockImplementation(() => {
+      throw new MockQuotaExceededError("free", 3);
+    });
 
     const res = await app.request(
       "/v1/generations",
@@ -186,7 +234,7 @@ describe("POST /v1/generations", () => {
           style: "traditional",
         }),
       },
-      makeEnv({ QUOTA_EXHAUSTED: "1" })
+      makeEnv()
     );
 
     expect(res.status).toBe(402);

@@ -15,7 +15,7 @@ import { loggerMiddleware } from "./middleware/logger";
 import healthRoute from "./routes/health";
 import photosRoute from "./routes/photos";
 import generationsRoute from "./routes/generations";
-import billingRoute from "./routes/billing";
+import billingRoute, { webhookHandler } from "./routes/billing";
 import meRoute from "./routes/me";
 
 const app = new OpenAPIHono<AppEnv>();
@@ -58,6 +58,10 @@ app.doc("/openapi.json", {
   ],
 });
 
+// Public webhook endpoint (Stripe signature verification, no JWT)
+app.post("/v1/billing/webhook", webhookHandler);
+app.post("/api/billing/webhook", webhookHandler);
+
 // Protected routes — auth required
 app.use("/api/*", authMiddleware);
 app.route("/api/photos", photosRoute);
@@ -69,5 +73,6 @@ app.route("/api/me", meRoute);
 app.use("/v1/*", authMiddleware);
 app.route("/v1/photos", photosRoute);
 app.route("/v1/generations", generationsRoute);
+app.route("/v1/billing", billingRoute);
 
 export default app;

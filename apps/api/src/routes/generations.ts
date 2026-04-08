@@ -8,6 +8,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { createServiceRoleClient } from "@inkstudio/db";
+import { canGenerate, QuotaExceededError, type Tier } from "@inkstudio/billing";
 import type { AppEnv } from "../types.js";
 
 const generations = new Hono<AppEnv>();
@@ -21,15 +22,6 @@ const CreateGenerationBodySchema = z.object({
   elements: z.array(z.string()).optional().default([]),
 });
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-function getEnvVar(key: string): string | undefined {
-  if (typeof process !== "undefined" && process.env) {
-    return process.env[key];
-  }
-  return undefined;
-}
-
 // ── Routes ─────────────────────────────────────────────────────────────────
 
 /**
@@ -37,7 +29,7 @@ function getEnvVar(key: string): string | undefined {
  * Auth: required
  * Body: { photoId, prompt, style, elements? }
  *
- * 1. Check entitlement (Phase 1F: env QUOTA_EXHAUSTED=1 → 402)
+ * 1. Load entitlement from DB and call canGenerate()
  * 2. Insert generation row: status = "queued"
  * 3. Enqueue to GENERATION_QUEUE
  * 4. Return { generationId, status: "queued" }
@@ -45,17 +37,36 @@ function getEnvVar(key: string): string | undefined {
 generations.post("/", async (c) => {
   const userId = c.get("userId");
 
-  // Phase 1F simplified entitlement check (Phase 1G will replace with real check)
-  const bindingEnv = (c.env as unknown as Record<string, string | undefined>) ?? {};
-  const quotaExhausted =
-    getEnvVar("QUOTA_EXHAUSTED") === "1" ||
-    bindingEnv["QUOTA_EXHAUSTED"] === "1";
+  // Real entitlement check: load from DB and call canGenerate
+  const db = createServiceRoleClient();
+  const { data: entitlement, error: entError } = await db
+    .from("entitlements")
+    .select("tier, generations_used, generations_limit")
+    .eq("user_id", userId)
+    .single();
 
-  if (quotaExhausted) {
-    return c.json(
-      { error: "Quota exceeded", code: "QUOTA_EXCEEDED" },
-      402
-    );
+  if (entError || !entitlement) {
+    // No entitlement row found — treat as free tier with 0 used
+    try {
+      canGenerate({ tier: "free", generationsUsed: 0 });
+    } catch (err) {
+      if (err instanceof QuotaExceededError) {
+        return c.json({ error: "Quota exceeded", code: "QUOTA_EXCEEDED" }, 402);
+      }
+      throw err;
+    }
+  } else {
+    try {
+      canGenerate({
+        tier: entitlement.tier as Tier,
+        generationsUsed: entitlement.generations_used,
+      });
+    } catch (err) {
+      if (err instanceof QuotaExceededError) {
+        return c.json({ error: "Quota exceeded", code: "QUOTA_EXCEEDED" }, 402);
+      }
+      throw err;
+    }
   }
 
   const rawBody = await c.req.json().catch(() => null);
@@ -73,8 +84,6 @@ generations.post("/", async (c) => {
   }
 
   const { photoId, prompt, style, elements } = parseResult.data;
-
-  const db = createServiceRoleClient();
 
   // Insert generation row
   const { data: generationData, error: dbError } = await db

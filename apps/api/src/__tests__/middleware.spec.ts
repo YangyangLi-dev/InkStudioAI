@@ -1,8 +1,54 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { SignJWT } from "jose";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../types";
+
+// ── Module mocks ─────────────────────────────────────────────────────────────
+
+vi.mock("@inkstudio/db", () => ({
+  createServiceRoleClient: vi.fn().mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: null, error: { message: "not found" } }),
+        }),
+      }),
+      insert: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: null, error: { message: "mock" } }),
+        }),
+      }),
+    }),
+  }),
+}));
+
+vi.mock("@inkstudio/billing", () => ({
+  canGenerate: vi.fn().mockReturnValue(true),
+  handleStripeEvent: vi.fn().mockResolvedValue(undefined),
+  createCheckoutSession: vi.fn().mockResolvedValue({ checkoutUrl: "https://stripe.com/test" }),
+  QuotaExceededError: class QuotaExceededError extends Error {
+    tier: string;
+    limit: number;
+    constructor(tier: string, limit: number) {
+      super("Quota exceeded");
+      this.tier = tier;
+      this.limit = limit;
+    }
+  },
+  TIER_LIMITS: {
+    free: { generationsLimit: 3 },
+    pro: { generationsLimit: 100 },
+    studio: { generationsLimit: 500 },
+  },
+}));
+
+vi.mock("stripe", () => ({
+  default: vi.fn().mockImplementation(() => ({
+    webhooks: { constructEvent: vi.fn() },
+    checkout: { sessions: { create: vi.fn() } },
+  })),
+}));
 
 // ── JWT helpers ──────────────────────────────────────────────────────────────
 
@@ -261,9 +307,10 @@ describe("Stub routes", () => {
     expect(res.status).toBe(404);
   });
 
-  it("GET /api/billing → 501", async () => {
+  it("GET /api/billing → 404 (stub replaced by real routes in Phase 1G)", async () => {
     const res = await authedGet("/api/billing");
-    expect(res.status).toBe(501);
+    // Phase 1G replaced the 501 stub with real routes — GET / is no longer defined
+    expect(res.status).toBe(404);
   });
 
   it("GET /api/me → 501", async () => {

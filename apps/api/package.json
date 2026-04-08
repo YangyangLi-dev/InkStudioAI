@@ -14,11 +14,13 @@
     "@aws-sdk/client-s3": "^3.0.0",
     "@aws-sdk/s3-request-presigner": "^3.0.0",
     "@hono/zod-openapi": "^0.18.3",
+    "@inkstudio/billing": "workspace:*",
     "@inkstudio/contracts": "workspace:*",
     "@inkstudio/db": "workspace:*",
     "@inkstudio/imaging": "workspace:*",
     "hono": "^4.7.7",
     "jose": "^6.2.2",
+    "stripe": "^17.7.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
