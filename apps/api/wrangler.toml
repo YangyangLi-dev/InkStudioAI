@@ -1,19 +1,19 @@
 name = "inkstudio-api"
 main = "src/index.ts"
-compatibility_date = "2024-01-01"
+compatibility_date = "2024-01-15"
 compatibility_flags = ["nodejs_compat"]
 
-[[kv_namespaces]]
-binding = "RATE_LIMIT"
-id = "PLACEHOLDER_KV_ID"
+[vars]
+CORS_ORIGINS = "http://localhost:3000"
 
 [[r2_buckets]]
 binding = "STORAGE"
 bucket_name = "inkstudio-storage"
 
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "placeholder"
+
 [[queues.producers]]
 binding = "GENERATION_QUEUE"
 queue = "generation-queue"
-
-[vars]
-ENVIRONMENT = "development"
