@@ -313,8 +313,9 @@ describe("Stub routes", () => {
     expect(res.status).toBe(404);
   });
 
-  it("GET /api/me → 501", async () => {
+  it("GET /api/me → 404 (stub replaced by real routes in Phase 1J)", async () => {
     const res = await authedGet("/api/me");
-    expect(res.status).toBe(501);
+    // Phase 1J replaced the 501 stub with real routes — DB mock returns no user → 404
+    expect(res.status).toBe(404);
   });
 });
