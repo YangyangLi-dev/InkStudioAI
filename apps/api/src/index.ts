@@ -65,4 +65,8 @@ app.route("/api/generations", generationsRoute);
 app.route("/api/billing", billingRoute);
 app.route("/api/me", meRoute);
 
+// v1 routes — same auth guard, versioned prefix
+app.use("/v1/*", authMiddleware);
+app.route("/v1/photos", photosRoute);
+
 export default app;
