@@ -1,0 +1,3 @@
+-- Seed file for InkStudio AI
+-- Intentionally empty for now.
+-- Add development fixture data here when needed (e.g., test users, sample generations).
