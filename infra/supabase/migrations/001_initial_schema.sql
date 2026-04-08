@@ -81,3 +81,15 @@ CREATE TABLE IF NOT EXISTS public.stripe_events (
   id TEXT PRIMARY KEY,
   processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Indexes on foreign key columns for query performance
+CREATE INDEX idx_photos_user_id ON public.photos(user_id);
+CREATE INDEX idx_generations_user_id ON public.generations(user_id);
+CREATE INDEX idx_generations_photo_id ON public.generations(photo_id);
+CREATE INDEX idx_subscriptions_user_id ON public.subscriptions(user_id);
+CREATE INDEX idx_entitlements_user_id ON public.entitlements(user_id);
+CREATE INDEX idx_usage_events_user_id ON public.usage_events(user_id);
+CREATE INDEX idx_consent_log_user_id ON public.consent_log(user_id);
+
+-- Compound index for the most common query pattern (user's non-deleted generations)
+CREATE INDEX idx_generations_user_active ON public.generations(user_id) WHERE deleted_at IS NULL;
