@@ -17,6 +17,7 @@ import photosRoute from "./routes/photos";
 import generationsRoute from "./routes/generations";
 import billingRoute, { webhookHandler } from "./routes/billing";
 import meRoute from "./routes/me";
+import libraryRoute from "./routes/library";
 
 const app = new OpenAPIHono<AppEnv>();
 
@@ -74,5 +75,6 @@ app.use("/v1/*", authMiddleware);
 app.route("/v1/photos", photosRoute);
 app.route("/v1/generations", generationsRoute);
 app.route("/v1/billing", billingRoute);
+app.route("/v1/library", libraryRoute);
 
 export default app;
