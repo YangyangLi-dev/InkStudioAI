@@ -206,7 +206,7 @@ describe("Error Middleware — generic 500", () => {
 });
 
 describe("Auth Middleware — no secret configured", () => {
-  it("returns 401 when neither JWT_SECRET nor SUPABASE_URL is set", async () => {
+  it("returns 500 when neither JWT_SECRET nor SUPABASE_URL is set", async () => {
     // Temporarily clear env vars
     const savedSecret = process.env["JWT_SECRET"];
     const savedUrl = process.env["SUPABASE_URL"];
@@ -224,7 +224,9 @@ describe("Auth Middleware — no secret configured", () => {
       const res = await app.request("/protected", {
         headers: { Authorization: `Bearer ${token}` },
       });
-      expect(res.status).toBe(401);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toMatchObject({ error: "Auth not configured", code: "AUTH_MISCONFIGURED" });
     } finally {
       if (savedSecret !== undefined) process.env["JWT_SECRET"] = savedSecret;
       if (savedUrl !== undefined) process.env["SUPABASE_URL"] = savedUrl;

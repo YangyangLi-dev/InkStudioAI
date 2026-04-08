@@ -31,20 +31,20 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
 
     if (jwtSecret) {
       const secret = new TextEncoder().encode(jwtSecret);
-      const result = await jwtVerify(token, secret);
+      const result = await jwtVerify(token, secret, { algorithms: ["HS256"] });
       payload = result.payload;
     } else if (supabaseUrl) {
       const jwks = createRemoteJWKSet(
         new URL(`${supabaseUrl}/auth/v1/.well-known/jwks.json`)
       );
-      const result = await jwtVerify(token, jwks);
+      const result = await jwtVerify(token, jwks, { algorithms: ["RS256"] });
       payload = result.payload;
     } else {
-      return c.json({ error: "Unauthorized", code: "INVALID_TOKEN" }, 401);
+      return c.json({ error: "Auth not configured", code: "AUTH_MISCONFIGURED" }, 500);
     }
 
     const userId = payload.sub;
-    if (!userId) {
+    if (typeof userId !== "string" || userId.trim() === "") {
       return c.json({ error: "Unauthorized", code: "INVALID_TOKEN" }, 401);
     }
 
