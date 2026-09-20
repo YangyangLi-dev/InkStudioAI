@@ -276,12 +276,14 @@ describe("GET /v1/me", () => {
     const body = (await res.json()) as {
       id: string;
       email: string;
+      createdAt: string;
       tier: string;
       generationsUsed: number;
       generationsLimit: number;
     };
     expect(body.id).toBe(TEST_USER_ID);
     expect(body.email).toBe("test@example.com");
+    expect(body.createdAt).toBe("2024-01-01T00:00:00Z");
     expect(body.tier).toBe("free");
     expect(body.generationsUsed).toBe(2);
     expect(body.generationsLimit).toBe(3);

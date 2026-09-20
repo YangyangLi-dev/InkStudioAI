@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { supabase } from "../../../lib/supabase";
 
 /**
  * Settings page — Privacy & Account controls.
@@ -17,11 +18,20 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  async function authHeaders(): Promise<HeadersInit> {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
   async function handleExport() {
     setExportLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/me/export", { method: "GET" });
+      const res = await fetch("/api/v1/me/export", {
+        method: "GET",
+        headers: await authHeaders(),
+      });
       if (!res.ok) {
         throw new Error(`Export failed: ${res.statusText}`);
       }
@@ -50,7 +60,10 @@ export default function SettingsPage() {
     setDeleteLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/me", { method: "DELETE" });
+      const res = await fetch("/api/v1/me", {
+        method: "DELETE",
+        headers: await authHeaders(),
+      });
       if (!res.ok) {
         throw new Error(`Delete failed: ${res.statusText}`);
       }

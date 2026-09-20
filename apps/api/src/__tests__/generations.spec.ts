@@ -25,6 +25,9 @@ async function signToken(
 
 const mockGenerationInsert = vi.hoisted(() => vi.fn());
 const mockGenerationSelect = vi.hoisted(() => vi.fn());
+const mockEntitlementSelect = vi.hoisted(() => vi.fn());
+const mockEntitlementUpdate = vi.hoisted(() => vi.fn());
+const mockPhotoSelect = vi.hoisted(() => vi.fn());
 const mockFrom = vi.hoisted(() => vi.fn());
 const mockCreateServiceRoleClient = vi.hoisted(() => vi.fn());
 
@@ -34,28 +37,9 @@ vi.mock("@inkstudio/db", () => ({
 
 // ── Billing mock ───────────────────────────────────────────────────────────
 
-const mockCanGenerate = vi.hoisted(() => vi.fn().mockReturnValue(true));
-
-class MockQuotaExceededError extends Error {
-  tier: string;
-  limit: number;
-  constructor(tier: string, limit: number) {
-    super("Quota exceeded");
-    this.name = "QuotaExceededError";
-    this.tier = tier;
-    this.limit = limit;
-  }
-}
-
-vi.mock("@inkstudio/billing", () => ({
-  canGenerate: mockCanGenerate,
-  QuotaExceededError: MockQuotaExceededError,
-  TIER_LIMITS: {
-    free: { generationsLimit: 3 },
-    pro: { generationsLimit: 100 },
-    studio: { generationsLimit: 500 },
-  },
-}));
+vi.mock("@inkstudio/billing", async (importOriginal) => {
+  return await importOriginal<typeof import("@inkstudio/billing")>();
+});
 
 // ── Queue mock ─────────────────────────────────────────────────────────────
 
@@ -115,8 +99,7 @@ function setupDefaultDbMocks() {
     }),
   });
 
-  // Entitlement select mock (for the canGenerate check in generations route)
-  const mockEntitlementSelect = vi.fn().mockReturnValue({
+  mockEntitlementSelect.mockReturnValue({
     eq: vi.fn().mockReturnValue({
       single: vi.fn().mockResolvedValue({
         data: { tier: "free", generations_used: 0, generations_limit: 3 },
@@ -125,9 +108,27 @@ function setupDefaultDbMocks() {
     }),
   });
 
+  mockEntitlementUpdate.mockReturnValue({
+    eq: vi.fn().mockResolvedValue({ error: null }),
+  });
+
+  mockPhotoSelect.mockReturnValue({
+    eq: vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { storage_key: `photos/${TEST_USER_ID}/photo_001.jpg` },
+          error: null,
+        }),
+      }),
+    }),
+  });
+
   mockFrom.mockImplementation((table: string) => {
     if (table === "entitlements") {
-      return { select: mockEntitlementSelect };
+      return { select: mockEntitlementSelect, update: mockEntitlementUpdate };
+    }
+    if (table === "photos") {
+      return { select: mockPhotoSelect };
     }
     return {
       insert: mockGenerationInsert,
@@ -154,7 +155,6 @@ describe("POST /v1/generations", () => {
     vi.clearAllMocks();
     setupDefaultDbMocks();
     mockQueueSend.mockResolvedValue(undefined);
-    mockCanGenerate.mockReturnValue(true);
   });
 
   it("rejects unauthenticated request → 401", async () => {
@@ -209,15 +209,83 @@ describe("POST /v1/generations", () => {
       photoId: "photo_001",
       prompt: "a rose tattoo in traditional style",
       style: "traditional",
+      tier: "free",
+      photoStorageKey: `photos/${TEST_USER_ID}/photo_001.jpg`,
     });
+  });
+
+  it("increments generations_used on the accept path", async () => {
+    const token = await signToken();
+
+    const res = await app.request(
+      "/v1/generations",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          photoId: "photo_001",
+          prompt: "a rose tattoo in traditional style",
+          style: "traditional",
+        }),
+      },
+      makeEnv()
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockEntitlementUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ generations_used: 1 })
+    );
+  });
+
+  it("enqueues the subscriber tier, not a hardcoded free tier", async () => {
+    mockEntitlementSelect.mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { tier: "pro", generations_used: 5, generations_limit: 100 },
+          error: null,
+        }),
+      }),
+    });
+
+    const token = await signToken();
+    const res = await app.request(
+      "/v1/generations",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          photoId: "photo_001",
+          prompt: "a rose tattoo in traditional style",
+          style: "traditional",
+        }),
+      },
+      makeEnv()
+    );
+
+    expect(res.status).toBe(201);
+    const queuePayload = mockQueueSend.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(queuePayload["tier"]).toBe("pro");
+    expect(mockEntitlementUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ generations_used: 6 })
+    );
   });
 
   it("returns 402 when entitlement quota exhausted", async () => {
     const token = await signToken();
 
-    // Make canGenerate throw QuotaExceededError
-    mockCanGenerate.mockImplementation(() => {
-      throw new MockQuotaExceededError("free", 3);
+    mockEntitlementSelect.mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { tier: "free", generations_used: 3, generations_limit: 3 },
+          error: null,
+        }),
+      }),
     });
 
     const res = await app.request(

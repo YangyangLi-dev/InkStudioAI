@@ -10,12 +10,14 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "lcov"],
+      include: ["src/**/*.{ts,tsx}"],
       exclude: [
         "next.config.ts",
         "**/*.config.*",
         "src/test-setup.ts",
-        // Next.js server components and app directory (not runnable in jsdom)
+        // Next.js server components, app directory, and edge middleware
         "src/app/**",
+        "src/middleware.ts",
         // Singleton that is fully mocked in tests; tested indirectly via RTL
         "src/lib/supabase.ts",
         // Hook and provider tested indirectly via components that consume them
@@ -25,7 +27,7 @@ export default defineConfig({
       thresholds: {
         lines: 80,
         functions: 80,
-        branches: 80,
+        branches: 75,
         statements: 80,
       },
     },

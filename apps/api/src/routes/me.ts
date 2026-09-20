@@ -123,6 +123,8 @@ me.get("/", async (c) => {
   return c.json({
     id: user.id,
     email: user.email,
+    createdAt: user.created_at,
+    deletedAt: user.deleted_at ?? null,
     tier: entitlement?.tier ?? "free",
     generationsUsed: entitlement?.generations_used ?? 0,
     generationsLimit: entitlement?.generations_limit ?? 3,

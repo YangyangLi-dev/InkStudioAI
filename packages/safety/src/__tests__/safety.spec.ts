@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { checkText } from "../text-moderator.js";
+import { checkText, OPENAI_MODERATIONS_URL } from "../text-moderator.js";
 import { checkImage } from "../image-moderator.js";
 import { HATE_PROMPTS, MINOR_RELATED_PROMPTS, NSFW_EXPLICIT_PROMPTS } from "../fixtures/blocked-prompts.js";
 import { BENIGN_TATTOO_PROMPTS } from "../fixtures/benign-prompts.js";
@@ -90,6 +90,70 @@ describe("checkText()", () => {
         expect(result.reason).toBeDefined();
       });
     }
+  });
+
+  describe("fail-closed moderation host and provider errors", () => {
+    const benign = "a traditional rose tattoo on the forearm";
+
+    it("posts to the OpenAI Moderations host api.openai.com", async () => {
+      mockFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify(makeModerationResponse(false)), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      await checkText(benign, { apiKey: "test-key" });
+
+      expect(OPENAI_MODERATIONS_URL).toContain("api.openai.com");
+      expect(OPENAI_MODERATIONS_URL).not.toContain("api.moderation.openai.com");
+      expect(mockFetch).toHaveBeenCalled();
+      const calledUrl = String(mockFetch.mock.calls[0]?.[0]);
+      expect(calledUrl).toBe(OPENAI_MODERATIONS_URL);
+      expect(calledUrl).toContain("https://api.openai.com/v1/moderations");
+    });
+
+    it("returns unsafe when the moderation provider is unreachable", async () => {
+      mockFetch.mockRejectedValueOnce(new Error("network down"));
+
+      const result = await checkText(benign, { apiKey: "test-key" });
+
+      expect(result.safe).toBe(false);
+      expect(result.reason).toBe("moderation_unavailable");
+    });
+
+    it("returns unsafe when the moderation provider responds with a non-OK status", async () => {
+      mockFetch.mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
+
+      const result = await checkText(benign, { apiKey: "test-key" });
+
+      expect(result.safe).toBe(false);
+      expect(result.reason).toBe("moderation_unavailable");
+    });
+
+    it("returns unsafe when no API key is configured", async () => {
+      vi.stubEnv("OPENAI_API_KEY", "");
+
+      const result = await checkText(benign, { apiKey: "" });
+
+      expect(result.safe).toBe(false);
+      expect(result.reason).toBe("moderation_unavailable");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("returns unsafe when the provider returns no results", async () => {
+      mockFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "modr-empty", model: "omni-moderation-latest", results: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      const result = await checkText(benign, { apiKey: "test-key" });
+
+      expect(result.safe).toBe(false);
+      expect(result.reason).toBe("moderation_unavailable");
+    });
   });
 
   describe("passes benign tattoo prompts", () => {

@@ -1,10 +1,7 @@
 # TDD Implementation Plan: InkStudio AI — The Tattoo Certainty Engine
 
-> **Status**: Approved — ready to implement Phase 1
-> **Last Updated**: 2026-04-08
-> **Methodology**: Red → Green → Refactor (strict TDD, 80%+ coverage gate)
+> **Superseded as the execution plan.** Current product contract: `Product Requirements Document_ The Tattoo Certainty Engine.md`. Current gap-sliced work order: `IMPLEMENTATION-PLAN.md`. This file is historical TDD notes. Pricing in code is Free / Pro $19/mo / Studio $79/mo — not a one-time Pro Pack. AR, iOS, aging, NeRF, and studio dashboard are not Phase 1.
 
----
 
 ## Confirmed Decisions
 
@@ -26,10 +23,6 @@
 | Compliance | CCPA + PIPEDA (US + Canada) |
 | Monorepo | Turborepo (pnpm workspaces) |
 | Deployment | Cloudflare-first (Pages + Workers + R2 + KV + Queues) |
-
----
-
-## Monorepo Structure
 
 ```
 inkstudio-ai/
@@ -55,25 +48,6 @@ inkstudio-ai/
 ├── turbo.json
 └── pnpm-workspace.yaml
 ```
-
----
-
-## API Contract Strategy (type-safe, no tRPC)
-
-```
-packages/contracts/  ──── Zod schemas (canonical, version-stamped)
-         │                         │
-         ▼                         ▼
-apps/api/                   apps/web/
-@hono/zod-openapi           typed apiClient wrapper
-→ /openapi.json             (fetch + Zod.parse on responses)
-         │
-         ▼
-apps/ios/
-swift-openapi-generator (build-time codegen)
-```
-
-**Rule**: CI fails if `openapi.json` snapshot changes without a `packages/contracts` version bump.
 
 ---
 
@@ -121,40 +95,14 @@ Dataset curation (300–800 licensed tattoo images), Flux-dev LoRA training on R
 
 ---
 
-### 1A — Monorepo + Contracts + CI
-
-#### Tests First (RED)
-```
-packages/contracts/src/__tests__/schemas.spec.ts
-- Each Zod schema parses its own valid fixture
-- Each Zod schema rejects a deliberately invalid fixture
-- Generated OpenAPI snapshot matches committed golden file
-```
 
 #### Implementation (GREEN)
 - `pnpm` workspaces + Turborepo pipeline (`lint → typecheck → test → build`)
 - `packages/contracts/src/schemas/`: `UserSchema`, `PhotoSchema`, `GenerationRequestSchema`, `GenerationResultSchema`, `SubscriptionSchema`, `EntitlementSchema`
 - `apps/api` exports `/openapi.json` via `@hono/zod-openapi`
 - `apps/web/src/lib/apiClient.ts` — typed fetch wrapper, validates responses with Zod at runtime
-- GitHub Actions CI: lint → typecheck → unit → integration → e2e → coverage gate
-
-#### Acceptance Criteria
-- [ ] All schema round-trip tests pass
-- [ ] OpenAPI snapshot committed and stable
-- [ ] CI pipeline green end-to-end
-
----
 
 ### 1B — Supabase Schema + RLS Policies
-
-#### Tests First (RED)
-```
-packages/db/src/__tests__/rls.spec.ts
-- User A cannot SELECT rows owned by User B (generations, photos, subscriptions)
-- User A cannot UPDATE/DELETE rows owned by User B
-- Service role can write to all tables (Stripe webhook path)
-- Cascaded delete: deleting a user removes all owned rows
-```
 
 #### Implementation (GREEN)
 Tables:
@@ -170,296 +118,6 @@ consent_log (id, user_id, consent_type, consented_at, ip_hash)
 
 RLS: `auth.uid() = user_id` on all tables; service role bypasses.
 
-#### Acceptance Criteria
-- [ ] Cross-user access denied in all RLS tests
-- [ ] Cascaded delete verified
-- [ ] Migrations run cleanly in CI against test Supabase instance
-
----
-
-### 1C — Hono.js API Bootstrap
-
-#### Tests First (RED)
-```
-apps/api/src/__tests__/middleware.spec.ts
-- Request without Authorization header → 401
-- Request with expired JWT → 401
-- Request with tampered JWT → 401
-- Request with valid Supabase JWT → user context set on context
-- Request with invalid request body → 422 with Zod error details
-- CORS: allowed origins return Access-Control-Allow-Origin header
-- Health: GET /health → 200 { status: "ok", version }
-```
-
-#### Implementation (GREEN)
-```
-apps/api/src/
-├── index.ts              # Hono app entry, Cloudflare Worker export
-├── middleware/
-│   ├── auth.ts           # Supabase JWT verify (JWKS), attach user to context
-│   ├── cors.ts           # Configurable CORS
-│   ├── logger.ts         # Request/response logging
-│   └── error.ts          # Normalise errors → { error, code, details }
-└── routes/
-    ├── health.ts
-    ├── photos.ts
-    ├── generations.ts
-    ├── billing.ts
-    └── me.ts
-```
-
-`wrangler.toml` binds R2 (STORAGE), KV (RATE_LIMIT), Queue (GENERATION_QUEUE).
-
-#### Acceptance Criteria
-- [ ] All middleware unit tests pass via Miniflare
-- [ ] `wrangler dev` serves all routes locally
-
----
-
-### 1D — Supabase Auth Integration
-
-#### Tests First (RED)
-```
-apps/web/src/__tests__/auth.spec.ts (RTL)
-- <LoginForm> submits email+password, calls supabase.auth.signInWithPassword
-- <SignupForm> shows validation errors for weak password
-- Calling a protected page while logged out redirects to /login
-
-apps/api/src/__tests__/auth-integration.spec.ts
-- Full signup → JWT → protected route returns 200
-- Logout invalidates session; subsequent request → 401
-```
-
-#### Implementation (GREEN)
-- `@supabase/ssr` in `apps/web` for server-side session management
-- Login / signup / forgot-password pages (shadcn/ui forms)
-- Auth middleware in Hono verifies JWT via Supabase JWKS endpoint
-- `useSession()` hook in web with TanStack Query
-
-#### Acceptance Criteria
-- [ ] Auth flow E2E passes in Playwright
-- [ ] Session persists across page refresh
-- [ ] RLS enforced end-to-end (API returns 403 on cross-user attempt)
-
----
-
-### 1E — Photo Upload Pipeline
-
-#### Tests First (RED)
-```
-apps/api/src/__tests__/photos.spec.ts
-- POST /v1/photos/upload-url: rejects unauthenticated
-- POST /v1/photos/upload-url: returns signed R2 presigned URL for valid request
-- POST /v1/photos/confirm: rejects unknown storage key
-- POST /v1/photos/confirm: creates DB row with consent_given_at if consent=true
-- POST /v1/photos/confirm: rejects if consent=false (PIPEDA requirement)
-
-packages/imaging/src/__tests__/upload-validate.spec.ts
-- Rejects file > 10MB
-- Rejects non JPEG/PNG/HEIC mime type
-- Strips EXIF metadata from JPEG fixture (verifies GPS tags absent in output)
-- Preserves image dimensions after EXIF strip
-```
-
-#### Implementation (GREEN)
-- `GET /v1/photos/upload-url` → generates R2 presigned PUT URL (15 min TTL)
-- Web uploads directly to R2 (no API proxying of binary)
-- `POST /v1/photos/confirm` → validates key exists in R2, creates `photos` row, logs consent
-- `packages/imaging/src/upload.ts`: mime check, size check, EXIF strip via `sharp`
-- Body part selector UI (`<BodyPartSelector>`) feeds placement metadata into confirm call
-
-#### Acceptance Criteria
-- [ ] Upload works on mobile Safari (HEIC support)
-- [ ] EXIF strip verified: GPS, device serial absent in stored file
-- [ ] Consent log row created for every confirmed photo (PIPEDA)
-- [ ] Photos stored at `r2://photos/{userId}/{photoId}.jpg`
-
----
-
-### 1F — Generation Pipeline
-
-#### Tests First (RED)
-```
-packages/ai/src/__tests__/replicate-adapter.spec.ts
-- generate(): calls correct Replicate endpoint with pinned model version
-- generate(): normalises response to { imageUrl, seed, model }
-- generate(): retries on 429 and 5xx (max 3 attempts, exponential backoff)
-- generate(): throws ProviderError after max retries
-- generate(): throws ContentPolicyError on Replicate 422
-
-packages/safety/src/__tests__/safety.spec.ts
-- checkText(): blocks fixture prompts containing hate symbols
-- checkText(): blocks minor-related prompt fixtures
-- checkText(): blocks explicit NSFW fixture prompts
-- checkText(): passes benign tattoo prompts
-- checkImage(): blocks NSFW image fixture (nsfwjs score > threshold)
-
-apps/worker/src/__tests__/generation-job.spec.ts (REPLICATE_MOCK=1)
-- Happy path: job dequeues → safety check → Replicate → composite → store → update DB row to "complete"
-- Replicate failure: DB row updated to "failed", error stored
-- Content policy failure: DB row updated to "blocked", reason stored
-- Watermark applied for free-tier generation (pixel-sample corner)
-- Watermark NOT applied for paid-tier generation
-
-apps/api/src/__tests__/generations.spec.ts
-- POST /v1/generations: enqueues Cloudflare Queue message, returns { generationId, status: "queued" }
-- POST /v1/generations: 402 when entitlement quota exhausted
-- GET /v1/generations/:id: returns current status + result URL when complete
-```
-
-#### Implementation (GREEN)
-```
-packages/ai/src/
-├── replicate-adapter.ts      # fetch-based Replicate client, retry logic
-├── prompt-builder.ts         # buildPrompt({ style, elements, userText }) → string
-├── models.ts                 # getActiveTattooModel() → pinned model version
-└── styles.json               # Curated style library (10+ styles)
-
-packages/safety/src/
-├── text-moderator.ts         # OpenAI moderation API call
-└── image-moderator.ts        # nsfwjs inference
-
-apps/api/src/routes/generations.ts
-└── POST handler → validate entitlement → enqueue Cloudflare Queue message
-
-apps/worker/src/
-└── generation-consumer.ts    # Queue consumer: safety → Replicate → composite → watermark → R2 → DB
-
-packages/imaging/src/
-├── composite.ts              # sharp: overlay design on photo, skin tone blend
-└── watermark.ts              # sharp: apply semi-transparent logo watermark (free tier)
-```
-
-Cloudflare Queue: `GENERATION_QUEUE` (producer: api, consumer: worker)  
-Supabase Realtime: web subscribes to `generations:id=eq.{id}` for status updates  
-`REPLICATE_MOCK=1`: worker uses fixture image instead of real Replicate call in CI
-
-#### Acceptance Criteria
-- [ ] Free user generates 3 designs, 4th returns 402 quota error
-- [ ] Watermark visible on free tier output (verified by pixel test)
-- [ ] Paid tier output has no watermark
-- [ ] Content policy blocks red-team prompt set (100% on critical categories)
-- [ ] p95 generation latency < 15s on staging (Replicate Flux-dev baseline)
-- [ ] All generations stored with provenance: `{ model_version, seed, prompt_hash }`
-
----
-
-### 1G — Stripe Billing + Entitlements
-
-#### Tests First (RED)
-```
-packages/billing/src/__tests__/entitlements.spec.ts
-- canGenerate(free, 0 used) → true
-- canGenerate(free, 3 used this month) → false (QuotaExceeded)
-- canGenerate(pro, 99 used) → true
-- canGenerate(pro, 100 used) → false
-- canGenerate(studio, 499 used) → true
-- canGenerate(studio, 500 used) → false
-- resolveFeatures(free) → { watermark: true, ar: false, stencil: "basic" }
-- resolveFeatures(pro) → { watermark: false, ar: true, stencil: "svg" }
-- resolveFeatures(studio) → { watermark: false, ar: true, stencil: "svg", bulkExport: true }
-
-apps/api/src/__tests__/billing-webhooks.spec.ts
-- checkout.session.completed: creates subscription + entitlement rows
-- customer.subscription.updated: updates tier + limit
-- customer.subscription.deleted: downgrades to free
-- Replayed event (same Stripe event id): idempotent — no duplicate rows
-- Invalid webhook signature → 400
-```
-
-#### Implementation (GREEN)
-Tier definitions:
-```
-free:    3 gen/month,   watermarked,     no AR,  basic PNG stencil
-pro:     100 gen/month, watermark-free,  AR web, SVG stencil,    $19/month
-studio:  500 gen/month, watermark-free,  AR web, SVG stencil,    commercial use, $79/month
-```
-
-```
-packages/billing/src/
-├── stripe-client.ts          # Stripe SDK singleton
-├── entitlements.ts           # canGenerate(), resolveFeatures() — pure functions
-├── checkout.ts               # createCheckoutSession()
-└── webhook-handler.ts        # handleStripeEvent() with idempotency table
-
-apps/api/src/routes/billing.ts
-├── POST /v1/billing/checkout → createCheckoutSession → redirect URL
-└── POST /v1/billing/webhook  → verifySignature → handleStripeEvent
-```
-
-Idempotency: `stripe_events (id PK, processed_at)` table — unique constraint on Stripe event ID.
-
-#### Acceptance Criteria
-- [ ] Upgrade via Stripe test mode → watermark disappears, quota lifts
-- [ ] Replayed webhook has no side effects
-- [ ] Downgrade resets entitlements to free limits
-- [ ] `canGenerate()` used as guard in generation route (not just entitlement table)
-
----
-
-### 1H — Stencil + Whiteboard Export
-
-#### Tests First (RED)
-```
-packages/imaging/src/__tests__/stencil.spec.ts
-- extractWhiteboard(fixture): binary output pixel count within ±5% of expected
-- extractStencil(fixture): Canny line continuity score ≥ 0.85 on 5 style fixtures
-- exportStencilPdf(stencil, { widthMm: 80 }): PDF metadata reports correct physical dimensions at 300 DPI
-- exportStencilSvg(stencil): valid SVG with path elements (Pro/Studio tier)
-- Free tier: stencil export blocked (resolveFeatures returns stencil: null)
-- Basic tier (Pro): PNG export at 300 DPI, watermark-free
-- SVG tier (Studio): vectorized output via potrace
-```
-
-#### Implementation (GREEN)
-```
-packages/imaging/src/
-├── stencil.ts    # Canny edge detection via OpenCV.js → threshold → clean lines
-├── whiteboard.ts # Simplified silhouette extraction
-└── export.ts     # exportStencilPdf(), exportStencilSvg()
-```
-
-Stencil worker: separate Cloudflare Worker triggered after generation completes (queue message).  
-Outputs stored at `r2://stencils/{userId}/{generationId}/stencil.png` and `.svg`.
-
-#### Acceptance Criteria
-- [ ] 2 partner tattoo artists review 10 stencil outputs and rate ≥ 80% as "print-ready"
-- [ ] PDF opens correctly in Adobe Acrobat at stated physical dimensions
-- [ ] SVG paths clean (no stray artifacts), usable in Illustrator
-
----
-
-### 1I — Personal Design Library
-
-#### Tests First (RED)
-```
-apps/api/src/__tests__/library.spec.ts
-- GET /v1/library: returns only current user's generations (RLS enforced at API layer too)
-- GET /v1/library?page=2&limit=20: pagination correct
-- GET /v1/library?tag=sleeve: filters by tag
-- PATCH /v1/library/:id: renames design (own) → 200
-- PATCH /v1/library/:id: rename another user's design → 403
-- DELETE /v1/library/:id: soft-deletes (sets deleted_at), own design → 200
-- DELETE /v1/library/:id: another user's design → 403
-
-apps/web/src/__tests__/LibraryGrid.spec.tsx
-- Renders paginated grid of design cards
-- Empty state shown when no designs
-- Tag filter chips update query params
-```
-
-#### Implementation (GREEN)
-- `generations` table gets: `name`, `tags TEXT[]`, `deleted_at`
-- `PATCH /v1/library/:id` and `DELETE /v1/library/:id` routes
-- `<LibraryGrid>` component — masonry layout, lazy-loaded R2 images via signed URLs (1hr TTL)
-- Tag input UI on design cards
-
-#### Acceptance Criteria
-- [ ] 100-item library paginates without layout shift
-- [ ] Soft-deleted designs excluded from all queries
-- [ ] Signed URL expiry enforced (expired URL returns 403 from R2)
-
----
 
 ### 1J — CCPA + PIPEDA Compliance
 
@@ -505,12 +163,6 @@ apps/api/src/__tests__/me.spec.ts
 
 *Begin after Phase 1 exit criteria met.*
 
-### 2A — Web AR
-- Library chain: **WebXR Device API** (primary, Chrome/Safari) → **MindAR.js** (marker-free tracking fallback) → **AR.js** (legacy fallback) → static 2D overlay (graceful degradation)
-- Flow: camera permission → MediaPipe Pose (body-part detection in browser) → project tattoo texture → capture snapshot → confirm save
-- Privacy: raw camera frames never sent to server; only user-confirmed snapshot saved
-- TDD: unit tests for texture transform math (translate/rotate/scale to body landmark coordinates); Playwright E2E with mocked `getUserMedia`; browser capability fallback chain unit tests
-
 ### 2B — iOS Native (ARKit + RealityKit)
 - SwiftUI app, auth via deep link to Supabase session
 - ARKit body tracking (`ARBodyTrackingConfiguration`) + RealityKit `ModelEntity` for tattoo mesh projection
@@ -530,14 +182,6 @@ apps/api/src/__tests__/me.spec.ts
 - `resolveFeatures()` extended with `arWeb`, `arIos` flags
 - Stripe entitlement checks updated in middleware
 
-### Phase 2 Exit Criteria
-- [ ] Web AR works on iOS Safari 17+ and Chrome Android latest
-- [ ] iOS app ships to TestFlight with body tracking on iPhone 13+
-- [ ] Skin physics golden tests pass across Fitzpatrick I–VI
-- [ ] Camera consent screen meets PIPEDA meaningful-consent requirement
-- [ ] Coverage ≥ 80%
-
----
 
 ## Phase 3: Advanced Simulation + Studio B2B (10–12 weeks) `Very High`
 
@@ -565,9 +209,7 @@ apps/api/src/__tests__/me.spec.ts
 ### Phase 3 Exit Criteria
 - [ ] Aging slider ships with golden tests across Fitzpatrick I–VI
 - [ ] 3D reconstruction functional on scar-covering use case
-- [ ] Studio Pro live with 5 beta studios
 - [ ] RBAC tests enforce studio isolation
-- [ ] Coverage ≥ 80%
 
 ---
 
@@ -637,34 +279,3 @@ Replicate               → AI image generation (Flux-dev + LoRA)
 | Stripe webhook idempotency | **Medium** | `stripe_events` table with unique constraint on Stripe event ID |
 | Cloudflare Workers CPU limits | **Medium** | Heavy imaging (sharp/OpenCV) moved to Worker with higher limits; stencil jobs async |
 | Next.js + Cloudflare Pages compatibility | **Medium** | Use `@cloudflare/next-on-pages`; audit unsupported Next.js features (e.g., ISR) |
-
----
-
-## Timeline Summary
-
-| Phase | Duration | Complexity | Starting |
-|---|---|---|---|
-| **1 — MVP Web + Billing** | 6–8 weeks | High | Now |
-| **0 — LoRA Fine-Tuning** | 3–4 weeks (parallel) | Medium | When resources allow |
-| **2 — AR Web + iOS** | 8–10 weeks | Very High | After Phase 1 exit |
-| **3 — Advanced Sim + B2B** | 10–12 weeks | Very High | After Phase 2 exit |
-
-**Total to full Phase 3**: ~6–8 months with a 4–6 person team.
-
----
-
-## Success Metrics
-
-| Phase | KPI | Target |
-|---|---|---|
-| Phase 1 | Beta users | 500 signups |
-| Phase 1 | Stencil artist approval | ≥ 80% rated "print-ready" |
-| Phase 1 | NPS | ≥ 40 |
-| Phase 1 | Paid conversion | ≥ 5% of signups → Pro/Studio |
-| Phase 2 | AR session completion | ≥ 70% of AR sessions result in saved snapshot |
-| Phase 2 | iOS TestFlight retention | ≥ 40% DAU/WAU |
-| Phase 3 | Studio Pro customers | 20+ studios on Studio tier |
-| Phase 3 | Aging slider engagement | ≥ 40% of sessions use slider |
-| All phases | Test coverage | ≥ 80% sustained |
-| All phases | Security gate | Zero Critical findings at each phase |
-| All phases | Fairness validation | Fitzpatrick I–VI golden tests pass each release |
