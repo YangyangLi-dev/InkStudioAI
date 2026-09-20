@@ -135,6 +135,9 @@ export function LibraryGrid({
             {/* Card body */}
             <div className="design-card__body">
               <h3 className="design-card__name">{design.name ?? "Untitled"}</h3>
+              <a href={`/upgrade`} className="design-card__stencil">
+                Stencil
+              </a>
               {design.tags.length > 0 && (
                 <div className="design-card__tags">
                   {design.tags.map((tag) => (

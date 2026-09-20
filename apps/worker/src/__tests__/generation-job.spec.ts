@@ -9,6 +9,8 @@ const mockDbUpdate = vi.hoisted(() => vi.fn());
 const mockDbEq = vi.hoisted(() => vi.fn());
 const mockDbFrom = vi.hoisted(() => vi.fn());
 const mockAddWatermark = vi.hoisted(() => vi.fn());
+const mockOverlayOnPhoto = vi.hoisted(() => vi.fn());
+const mockExtractStencil = vi.hoisted(() => vi.fn());
 const mockCheckText = vi.hoisted(() => vi.fn());
 const mockGenerate = vi.hoisted(() => vi.fn());
 
@@ -16,6 +18,7 @@ const mockGenerate = vi.hoisted(() => vi.fn());
 
 vi.mock("@inkstudio/ai", () => ({
   generate: mockGenerate,
+  buildPrompt: (input: { userText?: string }) => input.userText ?? "",
   ContentPolicyError: class ContentPolicyError extends Error {
     readonly code = "CONTENT_POLICY_ERROR";
     constructor(message = "Content policy violation") {
@@ -32,6 +35,8 @@ vi.mock("@inkstudio/safety", () => ({
 
 vi.mock("@inkstudio/imaging", () => ({
   addWatermark: mockAddWatermark,
+  overlayOnPhoto: mockOverlayOnPhoto,
+  extractStencil: mockExtractStencil,
 }));
 
 const mockCreateServiceRoleClient = vi.hoisted(() => vi.fn());
@@ -42,10 +47,14 @@ vi.mock("@inkstudio/db", () => ({
 
 // ── Mock R2 bucket ─────────────────────────────────────────────────────────
 
+const USER_PHOTO_BYTES = Buffer.from("user-body-photo-bytes");
+const DESIGN_BYTES = Buffer.from("tattoo-design-bytes");
+
 const mockR2Put = vi.fn().mockResolvedValue(undefined);
+const mockR2Get = vi.fn();
 
 const mockEnv: WorkerEnv = {
-  STORAGE: { put: mockR2Put } as unknown as R2Bucket,
+  STORAGE: { put: mockR2Put, get: mockR2Get } as unknown as R2Bucket,
   REPLICATE_API_TOKEN: "test-token",
   OPENAI_API_KEY: "test-openai-key",
 };
@@ -57,6 +66,7 @@ function makePayload(overrides: Partial<GenerationJobPayload> = {}): GenerationJ
     generationId: "gen_test_001",
     userId: "user_test_001",
     photoId: "photo_test_001",
+    photoStorageKey: "photos/user_test_001/photo_test_001.jpg",
     prompt: "a rose tattoo, traditional style",
     style: "traditional",
     tier: "free",
@@ -86,6 +96,15 @@ describe("generation-job (REPLICATE_MOCK=1)", () => {
       Promise.resolve(Buffer.concat([buf, Buffer.from("WATERMARK")]))
     );
 
+    mockOverlayOnPhoto.mockImplementation((photo: Buffer, design: Buffer) =>
+      Promise.resolve(Buffer.concat([photo, design, Buffer.from("COMPOSITE")]))
+    );
+    mockExtractStencil.mockResolvedValue(Buffer.from("stencil"));
+
+    mockR2Get.mockResolvedValue({
+      arrayBuffer: async () => Uint8Array.from(USER_PHOTO_BYTES).buffer,
+    });
+
     // Default R2 mock
     mockR2Put.mockResolvedValue(undefined);
   });
@@ -109,14 +128,13 @@ describe("generation-job (REPLICATE_MOCK=1)", () => {
       })
     );
 
-    // R2 should have received the image
-    expect(mockR2Put).toHaveBeenCalledOnce();
-    const [key, , metadata] = mockR2Put.mock.calls[0] as [
-      string,
-      Buffer,
-      { httpMetadata: { contentType: string } },
-    ];
-    expect(key).toBe(`previews/${payload.userId}/${payload.generationId}.jpg`);
+    // R2 should have received the preview (and possibly a stencil for paid tiers)
+    expect(mockR2Put).toHaveBeenCalled();
+    const previewPut = mockR2Put.mock.calls.find(
+      (call) => call[0] === `previews/${payload.userId}/${payload.generationId}.jpg`
+    );
+    expect(previewPut).toBeDefined();
+    const metadata = previewPut?.[2] as { httpMetadata: { contentType: string } };
     expect(metadata.httpMetadata.contentType).toBe("image/jpeg");
   });
 
@@ -172,5 +190,45 @@ describe("generation-job (REPLICATE_MOCK=1)", () => {
 
     expect(status).toBe("complete");
     expect(mockAddWatermark).not.toHaveBeenCalled();
+  });
+
+  it("overlays the generated design onto the uploaded photo bytes", async () => {
+    const payload = makePayload({ tier: "pro" });
+    const status = await handleGenerationJob(payload, mockEnv);
+
+    expect(status).toBe("complete");
+    expect(mockR2Get).toHaveBeenCalledWith(payload.photoStorageKey);
+    expect(mockOverlayOnPhoto).toHaveBeenCalledOnce();
+    const [photoArg] = mockOverlayOnPhoto.mock.calls[0] as [Buffer, Buffer];
+    expect(Buffer.from(photoArg).toString()).toContain("user-body-photo-bytes");
+  });
+
+  it("does not pass an r2:// placeholder as the model image", async () => {
+    const savedMock = process.env["REPLICATE_MOCK"];
+    process.env["REPLICATE_MOCK"] = "0";
+
+    mockGenerate.mockResolvedValueOnce({
+      imageUrl: "https://cdn.example.com/design.png",
+      seed: 7,
+      model: "flux-dev",
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => Uint8Array.from(DESIGN_BYTES).buffer,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const payload = makePayload({ tier: "pro" });
+    const status = await handleGenerationJob(payload, mockEnv);
+
+    expect(status).toBe("complete");
+    expect(mockGenerate).toHaveBeenCalledOnce();
+    const generateInput = mockGenerate.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(JSON.stringify(generateInput)).not.toMatch(/r2:\/\//);
+    expect(generateInput["photoUrl"]).toBeUndefined();
+    expect(mockOverlayOnPhoto).toHaveBeenCalledOnce();
+
+    process.env["REPLICATE_MOCK"] = savedMock;
   });
 });

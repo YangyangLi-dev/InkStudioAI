@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
-import { createApiClient, ApiError } from "../lib/apiClient";
+import { createApiClient, createBrowserApiClient, ApiError } from "../lib/apiClient";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -10,47 +10,31 @@ const userBody = {
   email: "alice@example.com",
   createdAt: "2024-01-01T00:00:00Z",
   deletedAt: null,
+  tier: "pro" as const,
+  generationsUsed: 5,
+  generationsLimit: 100,
 };
 
-const photoBody = {
-  id: "00000000-0000-0000-0000-000000000010",
-  userId: "00000000-0000-0000-0000-000000000001",
-  storageKey: "uploads/photo.jpg",
-  uploadedAt: "2024-01-01T00:00:00Z",
-  consentGivenAt: "2024-01-01T00:00:00Z",
+const photoConfirmBody = {
+  photoId: "00000000-0000-0000-0000-000000000010",
 };
 
-const generationBody = {
+const generationQueuedBody = {
+  generationId: "00000000-0000-0000-0000-000000000020",
+  status: "queued",
+};
+
+const generationStatusBody = {
   id: "00000000-0000-0000-0000-000000000020",
   status: "complete",
   resultUrl: "https://cdn.example.com/result.png",
-  seed: 42,
-  modelVersion: "v1",
-};
-
-const subscriptionBody = {
-  id: "00000000-0000-0000-0000-000000000030",
-  userId: "00000000-0000-0000-0000-000000000001",
-  stripeCustomerId: "cus_test",
-  stripeSubscriptionId: "sub_test",
-  tier: "pro",
-  status: "active",
-  currentPeriodEnd: "2025-01-01T00:00:00Z",
-};
-
-const entitlementBody = {
-  id: "00000000-0000-0000-0000-000000000040",
-  userId: "00000000-0000-0000-0000-000000000001",
-  tier: "pro",
-  generationsUsed: 5,
-  generationsLimit: 100,
-  resetAt: "2025-02-01T00:00:00Z",
+  createdAt: "2024-01-01T00:00:00Z",
 };
 
 const validGenerationRequest = {
-  photoId: "00000000-0000-0000-0000-000000000010" as never,
+  photoId: "00000000-0000-0000-0000-000000000010",
   prompt: "A bold traditional eagle tattoo on the forearm",
-  style: "traditional" as const,
+  style: "traditional",
   elements: ["eagle", "feathers"],
 };
 
@@ -200,10 +184,11 @@ describe("generations.create — request validation", () => {
   });
 
   it("sends valid generation request and returns parsed result", async () => {
-    mockFetchOk(generationBody);
+    mockFetchOk(generationQueuedBody);
     const client = createApiClient(makeConfig());
     const result = await client.generations.create(validGenerationRequest);
-    expect(result.status).toBe("complete");
+    expect(result.status).toBe("queued");
+    expect(result.generationId).toBe("00000000-0000-0000-0000-000000000020");
   });
 });
 
@@ -214,23 +199,27 @@ describe("client endpoint methods", () => {
     vi.unstubAllGlobals();
   });
 
-  it("photos.confirm sends POST and returns photo", async () => {
-    mockFetchOk(photoBody);
+  it("photos.confirm sends POST { key, consent } matching the API", async () => {
+    mockFetchOk(photoConfirmBody);
     const client = createApiClient(makeConfig());
     const result = await client.photos.confirm({
-      storageKey: "uploads/photo.jpg",
-      consentGiven: true,
+      key: "uploads/photo.jpg",
+      consent: true,
     });
-    expect(result.storageKey).toBe("uploads/photo.jpg");
+    expect(result.photoId).toBe("00000000-0000-0000-0000-000000000010");
 
     const fetchMock = global.fetch as Mock;
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${BASE_URL}/v1/photos/confirm`);
     expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      key: "uploads/photo.jpg",
+      consent: true,
+    });
   });
 
   it("generations.get sends GET to correct URL and returns result", async () => {
-    mockFetchOk(generationBody);
+    mockFetchOk(generationStatusBody);
     const client = createApiClient(makeConfig());
     const result = await client.generations.get(
       "00000000-0000-0000-0000-000000000020",
@@ -244,30 +233,72 @@ describe("client endpoint methods", () => {
     );
   });
 
-  it("subscription.get returns subscription data", async () => {
-    mockFetchOk(subscriptionBody);
+  it("library.list hits /v1/library", async () => {
+    mockFetchOk({
+      designs: [],
+      total: 0,
+      page: 1,
+      limit: 20,
+    });
     const client = createApiClient(makeConfig());
-    const result = await client.subscription.get();
-    expect(result.tier).toBe("pro");
+    const result = await client.library.list({ page: 1 });
+    expect(result.total).toBe(0);
 
     const fetchMock = global.fetch as Mock;
     const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toBe(`${BASE_URL}/v1/subscription`);
+    expect(url).toBe(`${BASE_URL}/v1/library?page=1`);
   });
 
-  it("entitlement.get returns entitlement data", async () => {
-    mockFetchOk(entitlementBody);
+  it("billing.checkout hits /v1/billing/checkout", async () => {
+    mockFetchOk({ checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test" });
     const client = createApiClient(makeConfig());
-    const result = await client.entitlement.get();
-    expect(result.generationsLimit).toBe(100);
+    const result = await client.billing.checkout("pro");
+    expect(result.checkoutUrl).toContain("checkout.stripe.com");
 
     const fetchMock = global.fetch as Mock;
     const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toBe(`${BASE_URL}/v1/entitlement`);
+    expect(url).toBe(`${BASE_URL}/v1/billing/checkout`);
+  });
+
+  it("createBrowserApiClient prefixes /api", async () => {
+    mockFetchOk(userBody);
+    const client = createBrowserApiClient(async () => "tok", "/api");
+    await client.me.get();
+    const fetchMock = global.fetch as Mock;
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/me");
+  });
+
+  it("photos.uploadUrl posts content type and size", async () => {
+    mockFetchOk({ uploadUrl: "https://r2.example.com/put", key: "photos/u/a.jpg" });
+    const client = createApiClient(makeConfig());
+    const result = await client.photos.uploadUrl({
+      contentType: "image/jpeg",
+      fileSizeBytes: 12,
+    });
+    expect(result.key).toBe("photos/u/a.jpg");
+  });
+
+  it("me.export and me.delete hit /v1/me", async () => {
+    mockFetchOk({ exportedAt: "2024-01-01T00:00:00Z" });
+    const client = createApiClient(makeConfig());
+    await client.me.export();
+    const fetchMock = global.fetch as Mock;
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE_URL}/v1/me/export`);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 204,
+        json: vi.fn(),
+      }),
+    );
+    await client.me.delete();
+    expect((global.fetch as Mock).mock.calls[0]?.[0]).toBe(`${BASE_URL}/v1/me`);
   });
 
   it("encodes special characters in generation ID", async () => {
-    mockFetchOk(generationBody);
+    mockFetchOk(generationStatusBody);
     const client = createApiClient(makeConfig());
     await client.generations.get("id with spaces");
 

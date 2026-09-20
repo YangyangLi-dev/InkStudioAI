@@ -48,13 +48,13 @@ export async function checkImage(
         body: JSON.stringify({ image: base64Image }),
       });
     } catch (err) {
-      console.warn("[safety] NSFW API unreachable:", err);
-      return { safe: true, score: 0 }; // Fail open on network error
+      console.error("[safety] NSFW API unreachable — blocking image:", err);
+      return { safe: false, score: 1 }; // Fail closed on network error
     }
 
     if (!response.ok) {
-      console.warn("[safety] NSFW API returned", response.status);
-      return { safe: true, score: 0 }; // Fail open on API error
+      console.error("[safety] NSFW API returned", response.status, "— blocking image");
+      return { safe: false, score: 1 }; // Fail closed on API error
     }
 
     const data = (await response.json()) as NSFWApiResponse;
@@ -66,6 +66,7 @@ export async function checkImage(
     };
   }
 
-  // No API configured — treat all images as safe (placeholder)
-  return { safe: true, score: 0 };
+  // No API configured — block all images to prevent safety bypass
+  console.error("[safety] NSFW_API_URL not configured — blocking image. Set NSFW_MOCK=1 in tests.");
+  return { safe: false, score: 1 };
 }

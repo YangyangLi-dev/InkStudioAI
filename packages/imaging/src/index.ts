@@ -13,3 +13,6 @@ export { extractWhiteboard } from "./whiteboard.js";
 export type { WhiteboardResult } from "./whiteboard.js";
 export { exportStencilPdf, exportStencilSvg, exportStencilForTier } from "./export.js";
 export type { StencilTier, StencilExportResult } from "./export.js";
+export { ageModel, ageFactor } from "./aging.js";
+export { submitNerfJob, pollNerfJob, NerfApiError } from "./nerf.js";
+export type { NerfJobInput, NerfSubmitResult, NerfJobStatus } from "./nerf.js";

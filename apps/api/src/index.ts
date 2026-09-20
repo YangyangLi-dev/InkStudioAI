@@ -76,5 +76,6 @@ app.route("/v1/photos", photosRoute);
 app.route("/v1/generations", generationsRoute);
 app.route("/v1/billing", billingRoute);
 app.route("/v1/library", libraryRoute);
+app.route("/v1/me", meRoute);
 
 export default app;

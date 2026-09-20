@@ -280,6 +280,120 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Phase 3C — Studio multi-tenancy
+      studios: {
+        Row: {
+          id: string;
+          name: string;
+          owner_user_id: string;
+          stripe_subscription_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          owner_user_id: string;
+          stripe_subscription_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          owner_user_id?: string;
+          stripe_subscription_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'studios_owner_user_id_fkey';
+            columns: ['owner_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      studio_members: {
+        Row: {
+          studio_id: string;
+          user_id: string;
+          role: 'owner' | 'artist';
+          invited_at: string;
+          accepted_at: string | null;
+        };
+        Insert: {
+          studio_id: string;
+          user_id: string;
+          role?: 'owner' | 'artist';
+          invited_at?: string;
+          accepted_at?: string | null;
+        };
+        Update: {
+          studio_id?: string;
+          user_id?: string;
+          role?: 'owner' | 'artist';
+          invited_at?: string;
+          accepted_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'studio_members_studio_id_fkey';
+            columns: ['studio_id'];
+            isOneToOne: false;
+            referencedRelation: 'studios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'studio_members_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      // Phase 3B — NeRF scar-cover jobs
+      nerf_jobs: {
+        Row: {
+          id: string;
+          user_id: string;
+          luma_job_id: string | null;
+          photo_keys: string[];
+          status: 'queued' | 'processing' | 'completed' | 'failed';
+          result_mesh_key: string | null;
+          error: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          luma_job_id?: string | null;
+          photo_keys: string[];
+          status?: 'queued' | 'processing' | 'completed' | 'failed';
+          result_mesh_key?: string | null;
+          error?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          luma_job_id?: string | null;
+          photo_keys?: string[];
+          status?: 'queued' | 'processing' | 'completed' | 'failed';
+          result_mesh_key?: string | null;
+          error?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'nerf_jobs_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
@@ -296,3 +410,6 @@ export type EntitlementRow = Database['public']['Tables']['entitlements']['Row']
 export type UsageEventRow = Database['public']['Tables']['usage_events']['Row'];
 export type ConsentLogRow = Database['public']['Tables']['consent_log']['Row'];
 export type StripeEventRow = Database['public']['Tables']['stripe_events']['Row'];
+export type StudioRow = Database['public']['Tables']['studios']['Row'];
+export type StudioMemberRow = Database['public']['Tables']['studio_members']['Row'];
+export type NerfJobRow = Database['public']['Tables']['nerf_jobs']['Row'];

@@ -14,6 +14,9 @@ export interface TextModeratorOptions {
   apiKey?: string;
 }
 
+/** Canonical OpenAI Moderations endpoint. Never use api.moderation.openai.com. */
+export const OPENAI_MODERATIONS_URL = "https://api.openai.com/v1/moderations";
+
 interface OpenAIModerationResponse {
   id: string;
   model: string;
@@ -71,10 +74,15 @@ export async function checkText(
   const apiKey =
     options.apiKey ?? process.env["OPENAI_API_KEY"] ?? "";
 
-  // Call OpenAI Moderation API
+  if (!apiKey) {
+    console.error("[safety] OPENAI_API_KEY missing — blocking prompt (fail closed)");
+    return { safe: false, reason: "moderation_unavailable" };
+  }
+
+  // Call OpenAI Moderation API — fail closed on transport or provider errors
   let response: Response;
   try {
-    response = await fetch("https://api.moderation.openai.com/v1/moderations", {
+    response = await fetch(OPENAI_MODERATIONS_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -83,21 +91,20 @@ export async function checkText(
       body: JSON.stringify({ input: prompt }),
     });
   } catch (err) {
-    // Network failure — fail open (log in prod; for safety, we could fail closed)
-    console.warn("[safety] OpenAI moderation API unreachable:", err);
-    return { safe: true };
+    console.error("[safety] OpenAI moderation API unreachable — blocking prompt:", err);
+    return { safe: false, reason: "moderation_unavailable" };
   }
 
   if (!response.ok) {
-    console.warn("[safety] OpenAI moderation API returned", response.status);
-    return { safe: true }; // Fail open on API errors
+    console.error("[safety] OpenAI moderation API returned", response.status, "— blocking prompt");
+    return { safe: false, reason: "moderation_unavailable" };
   }
 
   const data = (await response.json()) as OpenAIModerationResponse;
   const result = data.results[0];
 
   if (!result) {
-    return { safe: true };
+    return { safe: false, reason: "moderation_unavailable" };
   }
 
   if (result.flagged) {

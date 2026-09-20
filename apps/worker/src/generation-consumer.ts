@@ -13,15 +13,17 @@
  * On safety block → status = "blocked"
  */
 
-import { generate, ContentPolicyError } from "@inkstudio/ai";
+import { generate, buildPrompt, ContentPolicyError } from "@inkstudio/ai";
 import { checkText } from "@inkstudio/safety";
-import { addWatermark, extractStencil } from "@inkstudio/imaging";
+import { addWatermark, extractStencil, overlayOnPhoto } from "@inkstudio/imaging";
 import { createServiceRoleClient } from "@inkstudio/db";
 
 export interface GenerationJobPayload {
   generationId: string;
   userId: string;
   photoId: string;
+  /** R2 object key for the uploaded body photo (never an `r2://` URL). */
+  photoStorageKey: string;
   prompt: string;
   style: string;
   tier: "free" | "pro" | "studio";
@@ -48,6 +50,48 @@ async function fetchImageBuffer(url: string): Promise<Buffer> {
   }
   const arrayBuffer = await res.arrayBuffer();
   return Buffer.from(arrayBuffer);
+}
+
+async function loadPhotoBuffer(
+  env: WorkerEnv,
+  photoStorageKey: string
+): Promise<Buffer> {
+  if (!photoStorageKey || photoStorageKey.startsWith("r2://")) {
+    throw new Error("Invalid photo storage key; expected an R2 object key");
+  }
+
+  const object = await env.STORAGE.get(photoStorageKey);
+  if (!object) {
+    throw new Error(`Photo not found in storage: ${photoStorageKey}`);
+  }
+
+  const arrayBuffer = await object.arrayBuffer();
+  return Buffer.from(arrayBuffer);
+}
+
+async function loadDesignBuffer(
+  payload: GenerationJobPayload,
+  env: WorkerEnv
+): Promise<Buffer> {
+  if (process.env["REPLICATE_MOCK"] === "1") {
+    // Placeholder design only — the production result is still overlayOnPhoto(photo, design).
+    return MOCK_IMAGE_BUFFER;
+  }
+
+  const prompt = buildPrompt({
+    style: payload.style,
+    userText: payload.prompt,
+  });
+
+  const result = await generate(
+    {
+      prompt,
+      style: payload.style,
+    },
+    { apiToken: env.REPLICATE_API_TOKEN }
+  );
+
+  return fetchImageBuffer(result.imageUrl);
 }
 
 /**
@@ -80,28 +124,16 @@ export async function handleGenerationJob(
       return "blocked";
     }
 
-    // 3. Generate image
-    let imageBuffer: Buffer;
-
-    if (process.env["REPLICATE_MOCK"] === "1") {
-      imageBuffer = MOCK_IMAGE_BUFFER;
-    } else {
-      const result = await generate(
-        {
-          photoUrl: `r2://photos/${payload.userId}/${payload.photoId}`,
-          prompt: payload.prompt,
-          style: payload.style,
-        },
-        { apiToken: env.REPLICATE_API_TOKEN }
-      );
-      imageBuffer = await fetchImageBuffer(result.imageUrl);
-    }
+    // 3. Load the user's body photo and a tattoo design, then composite on-skin
+    const photoBuffer = await loadPhotoBuffer(env, payload.photoStorageKey);
+    const designBuffer = await loadDesignBuffer(payload, env);
+    const composited = await overlayOnPhoto(photoBuffer, designBuffer);
 
     // 4. Apply watermark for free tier
     const finalBuffer =
       payload.tier === "free"
-        ? await addWatermark(imageBuffer)
-        : imageBuffer;
+        ? await addWatermark(composited)
+        : composited;
 
     // 5. Upload preview to R2
     const storageKey = `previews/${payload.userId}/${payload.generationId}.jpg`;

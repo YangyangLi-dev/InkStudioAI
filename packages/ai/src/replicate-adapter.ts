@@ -11,7 +11,8 @@ import { ContentPolicyError, ProviderError } from "./errors.js";
 import { getActiveTattooModel } from "./models.js";
 
 export interface GenerateInput {
-  photoUrl: string;
+  /** Optional reference image. Phase 1 jobs composite onto the user photo locally and omit this. */
+  photoUrl?: string;
   prompt: string;
   style: string;
   seed?: number;
@@ -128,15 +129,19 @@ export async function generate(
     Prefer: "wait", // Replicate synchronous mode (if supported)
   };
 
+  const modelInput: Record<string, unknown> = {
+    prompt: input.prompt,
+    seed,
+    num_inference_steps: 28,
+    guidance_scale: 3.5,
+  };
+  if (input.photoUrl) {
+    modelInput["image"] = input.photoUrl;
+  }
+
   const body = JSON.stringify({
     version: model.version,
-    input: {
-      image: input.photoUrl,
-      prompt: input.prompt,
-      seed,
-      num_inference_steps: 28,
-      guidance_scale: 3.5,
-    },
+    input: modelInput,
   });
 
   let response: Response;

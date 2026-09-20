@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { canGenerate, resolveFeatures, QuotaExceededError } from "../entitlements.js";
+import {
+  canGenerate,
+  consumeGeneration,
+  acceptGenerationQuota,
+  resolveFeatures,
+  QuotaExceededError,
+} from "../entitlements.js";
 
 describe("canGenerate", () => {
   describe("free tier (limit: 3)", () => {
@@ -79,10 +85,53 @@ describe("canGenerate", () => {
   });
 });
 
+describe("consumeGeneration", () => {
+  it("increments generationsUsed on a successful accept path", () => {
+    const before = { tier: "free" as const, generationsUsed: 0 };
+    const after = consumeGeneration(before);
+
+    expect(after.generationsUsed).toBe(1);
+    expect(after.tier).toBe("free");
+    // Immutability: caller state is not mutated
+    expect(before.generationsUsed).toBe(0);
+  });
+
+  it("increments from 2 to 3 on free (last allowed generation)", () => {
+    const after = consumeGeneration({ tier: "free", generationsUsed: 2 });
+    expect(after.generationsUsed).toBe(3);
+  });
+
+  it("throws QuotaExceededError instead of incrementing when already at the limit", () => {
+    expect(() => consumeGeneration({ tier: "free", generationsUsed: 3 })).toThrow(
+      QuotaExceededError
+    );
+  });
+});
+
+describe("acceptGenerationQuota", () => {
+  it("treats a missing entitlement row as free with 0 used, then increments to 1", () => {
+    const accepted = acceptGenerationQuota(null);
+    expect(accepted.tier).toBe("free");
+    expect(accepted.generationsUsed).toBe(1);
+    expect(accepted.generationsLimit).toBe(3);
+  });
+
+  it("increments generations_used from an existing row", () => {
+    const accepted = acceptGenerationQuota({
+      tier: "pro",
+      generations_used: 41,
+      generations_limit: 100,
+    });
+    expect(accepted.tier).toBe("pro");
+    expect(accepted.generationsUsed).toBe(42);
+    expect(accepted.generationsLimit).toBe(100);
+  });
+});
+
 describe("resolveFeatures", () => {
   it("returns free features: watermark=true, ar=false, stencil=basic, bulkExport=false", () => {
     const features = resolveFeatures("free");
-    expect(features).toEqual({
+    expect(features).toMatchObject({
       watermark: true,
       ar: false,
       stencil: "basic",
@@ -92,7 +141,7 @@ describe("resolveFeatures", () => {
 
   it("returns pro features: watermark=false, ar=true, stencil=svg, bulkExport=false", () => {
     const features = resolveFeatures("pro");
-    expect(features).toEqual({
+    expect(features).toMatchObject({
       watermark: false,
       ar: true,
       stencil: "svg",
@@ -102,7 +151,7 @@ describe("resolveFeatures", () => {
 
   it("returns studio features: watermark=false, ar=true, stencil=svg, bulkExport=true", () => {
     const features = resolveFeatures("studio");
-    expect(features).toEqual({
+    expect(features).toMatchObject({
       watermark: false,
       ar: true,
       stencil: "svg",

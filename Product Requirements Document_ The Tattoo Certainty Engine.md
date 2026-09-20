@@ -1,159 +1,112 @@
 # Product Requirements Document: The Tattoo Certainty Engine
 
-## 1. Introduction
-an AI-powered tattoo utility platform. The platform aims to address critical, unaddressed pain points within the tattoo industry by providing an end-to-end solution that bridges the gap between client imagination and artist execution. 
+*Aligned 2026-09-20. This document is the current product contract. Prior drafts that listed a one-time Pro Pack, a $9.99 Premium plan, or AR / aging / NeRF as launch promises are superseded.*
 
-The core value proposition is to reduce decision friction and **eliminate the 24% tattoo regret rate** by offering unparalleled certainty and professional-grade visualization capabilities [1]. Market research consistently shows that while many free AI art generators exist, there is a significant and urgent demand for **professional-grade tools that produce tattooable designs and outputs that can be directly used by tattoo artists** [2]. This platform is positioned not as a replacement for artists, but as an indispensable auxiliary tool that enhances their workflow.
+## 1. What this is
+
+InkStudio AI is an AI-powered tattoo utility — not a general art toy, not a studio CRM, not a marketplace.
+
+**Promise (Phase 1):** A person in the US or Canada can sign up, upload a photo of the body part they want tattooed (with explicit consent), describe a design, see a **2D mockup composited onto that photo**, save it to a library, download a stencil for an artist, and upgrade via Stripe when the free quota runs out.
+
+The platform does not replace tattoo artists. It reduces “what will this look like on me?” friction and hands the artist a starting stencil.
 
 ## 2. Vision
 
-To become the definitive **"Tattoo Certainty Engine"** for the US market, empowering individuals to confidently visualize their ideal tattoo while providing artists with a tool that **saves them up to 2 hours of design and consultation time per client** [3]. Our vision is to transform the tattoo decision-making process from an anxiety-ridden commitment into an informed, exciting, and collaborative journey between client and artist.
+Become the **Tattoo Certainty Engine** for US/CA clients and working artists: visualize before the needle, then hand off something an artist can actually use.
 
-## 3. Target Audience & User Personas
+Phase 1 proves that loop with a 2D on-photo mockup. Later phases may add AR, healing/aging simulation, scar-cover reconstruction, and a studio dashboard — those are **not** current launch claims and must not appear in Phase 1 marketing as shipped capabilities.
 
-The platform targets two primary groups: high-intent individuals considering a new tattoo and professional tattoo artists/studios. The primary market is the United States, given its high tattoo penetration rate and consumer demand for personalized experiences.
+## 3. Audience
 
-## 4. Core Features
-The core features are designed to provide maximum certainty and utility, specifically aiming to **save tattoo artists up to 2 hours per client** by streamlining the design and consultation process [3].
+| Persona | Job to be done | Phase 1 |
+|---|---|---|
+| High-intent client | See a tattoo idea on *their* skin before booking | Primary |
+| Working tattoo artist | Get a printable stencil / consult visual from a client’s idea | Secondary (stencil download) |
+| Multi-artist studio | Seats, bulk export, client collaboration | **Not Phase 1.** Studio *tier* exists for billing; studio *dashboard* is Phase 3 |
 
-### 4.1. Guided Idea Generation
+Primary market: United States. Canada (PIPEDA) is in scope for data rights from Phase 1.
 
-*   **Text-to-Tattoo AI:** Users input natural language descriptions of their tattoo idea (e.g., "minimalist lion with geometric elements on my forearm"). The AI generates multiple design variations based on the prompt, focusing on **tattooable aesthetics** rather than generic AI art.
-*   **Style & Element Selection:** Users can refine their designs by selecting from a curated library of tattoo styles (e.g., Traditional, Neo-Traditional, Fine Line, Blackwork, Watercolor) and adding specific elements (e.g., flowers, animals, symbols). The system will guide users towards styles that are **technically feasible for tattooing**.
-*   **Placement & Body Part Selection:** Users specify the desired body part for the tattoo (e.g., arm, leg, back, chest). The AI adapts the design for optimal placement and scale, providing **pre-visualization of how the design conforms to body curves**.
+## 4. Current offer (one monetization model)
 
-### 4.2. Realistic On-Body Preview (Augmented Reality & 2D Photo)
+There is **one** current commercial offer. It matches `packages/billing/src/tiers.ts`. There is no one-time Pro Pack and no $9.99 Premium plan.
 
-*   **User Photo Upload:** Users upload a photo of the specific body part where they intend to get the tattoo. The system will automatically detect the body contours and skin tone.
-*   **AI-Powered AR Preview:** Utilizing augmented reality (AR) technology, the generated tattoo design is overlaid onto the user's body in real-time via their device's camera, allowing for dynamic adjustment of size, rotation, and placement. This feature will incorporate **high-fidelity skin physics** (pores, hair, melanin-adaptive rendering) for unparalleled realism.
-*   **High-Fidelity 2D Mockup:** For users without AR capabilities or for static visualization, a high-resolution 2D mockup will be generated, blending the tattoo design realistically onto the uploaded photo, accounting for lighting and shadows, and incorporating **skin texture and tone realism**.
+| Tier | Price | Generations / period | Phase 1 entitlements |
+|---|---|---|---|
+| **Free** | $0 | 3 | Watermarked 2D mockup; basic (raster) stencil |
+| **Pro** | **$19 / month** | 100 | No watermark; SVG stencil; library |
+| **Studio** | **$79 / month** | 500 | Pro entitlements + bulk export flag. Commercial license copy ships with ToS (later slice). Studio dashboard UI is Phase 3 |
 
-### 4.3. Professional Output & Artist Handoff
+Billing is Stripe Checkout **subscriptions**. Upgrade / cancel / tax / customer portal are required before live charges (see implementation plan); the *product* prices above are the only prices we sell.
 
-*   **Whiteboard Outline:** A clean, simplified version of the design, ideal for initial artist review and discussion.
-*   **Professional Stencil (Line Art) Output:** The system generates a high-contrast, print-ready stencil (line art) optimized for tattoo transfer paper. This output will be clean, with appropriate line weights and clear separation, directly usable by tattoo artists, **significantly reducing the artist's preparation time** [2]. This is a core "artist-ready" feature.
-*   **Design Package Export:** Users can export a comprehensive package including the original AI-generated design, AR/2D previews, whiteboard outline, and professional stencil in various formats (e.g., PNG, SVG, PDF).
+Quota is consumed when a generation is **accepted** (enqueued). Hitting the tier limit returns payment-required until the period resets or the user upgrades.
 
-### 4.4. Design Management
+## 5. Phase 1 — launch scope (what we may claim)
 
-*   **Personal Design Library:** Users can save, organize, and revisit their generated designs and previews.
-*   **Iteration & Refinement:** Tools to make minor adjustments to generated designs (e.g., scaling, rotating, flipping, basic color adjustments).
+A complete Phase 1 journey:
 
-## 5. Advanced Simulation Features (Technical Requirements)
+1. Sign up / log in (email + password; 18+ attestation).
+2. Upload a body photo with informed consent (stored; logged).
+3. Describe the tattoo (prompt + style from the curated list).
+4. Receive a **2D on-body mockup**: generated design **overlaid on the uploaded photo** (not a generic image, not a 1×1 placeholder as the production result).
+5. View / save in a personal library.
+6. Download stencil / whiteboard / PDF or SVG per tier.
+7. Upgrade to Pro or Studio via Stripe when quota is exhausted.
 
-These advanced features are designed to provide unparalleled realism and address the most significant psychological barriers to getting a tattoo. They will be implemented in a phased approach, building upon the core platform.
+### 5.1 In Phase 1
 
-### 5.1. High-Fidelity Skin Physics Simulation
+- Text-to-tattoo generation (Flux-dev placeholder until tattoo LoRA ships; output must still be composited onto the user photo).
+- Style picker: Traditional, Neo-Traditional, Realism, Watercolor, Blackwork, Geometric, Japanese, Tribal, New School, Fine Line.
+- Body-photo upload (JPEG/PNG/HEIC, size cap, EXIF strip, consent).
+- 2D multiply/overlay composite onto that photo.
+- Stencil extraction (threshold pipeline in slice 1; artist-ready line art is a later in-repo slice).
+- Personal library (list, rename, tag, soft-delete).
+- Stripe Free / Pro / Studio as in §4.
+- Account export and delete (CCPA/PIPEDA).
+- Text + image safety checks; fail closed if a provider is down.
+- Privacy policy + Terms of Service + age gate (lawyer review is external; in-repo pages are required before public launch).
 
-This feature aims to render tattoo designs with extreme realism on user-uploaded photos, accounting for individual skin characteristics.
+### 5.2 Explicitly not Phase 1 (do not market as available)
 
-*   **Skin Texture Mapping:** The AI will analyze the user-uploaded photo to detect and map micro-textures such as pores, fine lines, and subtle skin irregularities. The tattoo design will then be applied using **Displacement Mapping** and **Alpha Blending** techniques to ensure the ink appears to sit *within* the skin, rather than merely overlaid on top [4].
-*   **Hair-Aware Rendering:** For areas with body hair, the system will employ **Hair-Aware AI** algorithms to determine if the tattoo ink should appear beneath or around individual hair strands, enhancing realism, particularly for male users or specific body parts [5].
-*   **Melanin-Adaptive Ink Rendering:** The AI will dynamically adjust the perceived color and vibrancy of the tattoo design based on the user's detected skin tone (melanin levels). This ensures accurate representation of how different ink colors will appear on various complexions, a critical factor for diverse user bases [6].
-*   **Dynamic Lighting & Shadow Integration:** The system will analyze the lighting conditions in the user's uploaded photo and render the tattoo with corresponding shadows and highlights, making the integration seamless and hyper-realistic.
+| Capability | Phase | Notes |
+|---|---|---|
+| Web AR / WebXR / MindAR | 2 | Not a launch claim |
+| iOS app, ARKit, RealityKit | 2 | Not started |
+| High-fidelity skin physics (pores, hair, melanin delta-E) | 2 | 2D overlay is the Phase 1 stand-in |
+| Healing / aging / fading “time machine” | 3 | Library code may exist; no product surface |
+| 3D scar-cover / NeRF | 3 | Costly, Studio-only if ever shipped |
+| Studio dashboard, seats RBAC, client share links | 3 | Studio *price* exists; dashboard does not |
+| Custom artist LoRA / brush import | 3+ | Phase 0 LoRA is the shared tattoo model, not per-artist |
 
-### 5.2. Tattoo Healing, Aging & Fading Simulation (The "Time Machine")
+## 6. Later phases (backlog only)
 
-This groundbreaking feature will allow users to visualize the short-term healing process and the long-term appearance of their tattoo, addressing concerns about immediate aftercare, ink migration, and pigment degradation over time. This is a **market-first feature** designed to provide ultimate certainty.
+**Phase 0 (parallel, does not block a functional Phase 1 demo):** licensed tattoo LoRA on Flux-dev, pinned model version, eval harness. Until it ships, production may use base Flux-dev **as a functional placeholder**, always composited onto the user photo. Marketing must not claim tattoo-specific AI until Phase 0 exits.
 
-*   **Healing Process Simulation (Days 1-30):** The system will simulate the immediate post-tattoo healing phases, including initial redness, plasma weeping, scabbing, and the "milky" phase before the skin fully regenerates. This sets realistic expectations for the immediate aftermath [7].
-*   **Ink Migration Modeling:** Based on established dermatological and mathematical models, the AI will simulate the gradual diffusion of ink particles within the dermis. This will manifest as a subtle "blurring" effect, particularly noticeable in fine lines and intricate details over several years [8].
-*   **Pigment Fading Algorithm:** The system will apply algorithms to simulate the natural fading of tattoo pigments due to sun exposure, immune response, and skin regeneration. Lighter colors (e.g., yellows, light blues) will show more pronounced fading over time [9].
-*   **Interactive Time Slider:** Users will be able to manipulate a slider (ranging from "Day 1 Healing" to "20 Years Aged") to instantly preview the appearance of their tattoo on their body, providing a powerful "certainty premium."
+**Phase 2:** Web AR with fallbacks; optional iOS; skin-physics rendering; AR gated to Pro/Studio.
 
-### 5.3. 3D Scar-Covering & Uneven Skin Simulation
+**Phase 3:** Aging slider; NeRF scar-cover (Studio, cost-gated); studio dashboard / bulk ZIP / collaboration.
 
-This highly empathetic feature will enable users to visualize how a tattoo design will integrate with and potentially conceal or enhance scarred or uneven skin surfaces.
+**Phase 4:** Artist API, community, booking integrations.
 
-*   **3D Body Reconstruction:** Users will upload multiple photos or a short video of the scarred area. The system will utilize **Structure from Motion (SfM)** or **Neural Radiance Fields (NeRF)** techniques to generate a high-fidelity 3D mesh of the skin surface, accurately capturing the topography of scars (raised, recessed, or irregular) [10].
-*   **Topology-Aware Tattoo Mapping:** The 2D tattoo design will be intelligently mapped onto the reconstructed 3D skin mesh. This process will account for the contours and undulations of the scar, demonstrating how the design might distort, stretch, or flow over the uneven surface, providing a realistic preview of the cover-up [11].
-*   **Scar Integration Visualization:** The system will offer tools to visualize how the tattoo design can be strategically placed to either camouflage the scar (e.g., by drawing attention away) or integrate it as a natural part of the artwork.
+## 7. Safety, legal, data
 
-## 6. B2B / Studio Features
+Phase 1 is a **body-photo** product. Launch requirements (some in-repo, some external — see implementation plan):
 
-These features are specifically designed to cater to the needs of professional tattoo artists and studios, positioning the platform as an essential tool for their daily operations.
+- 18+ age gate at signup.
+- Informed consent before photo persist (purpose: visualization; vendors: storage + generation).
+- Text moderation against hate, sexual/minors, graphic violence; **fail closed** on provider/network errors; OpenAI Moderations host `api.openai.com`.
+- Image moderation on upload and on generated output.
+- No CSAM; vendor PhotoDNA/NCMEC reporting is external.
+- ToS (IP of AI output, not medical/tattoo advice, Studio commercial terms) and Privacy (CCPA + PIPEDA, subprocessors, retention that matches code).
+- Delete removes auth user, photos, R2 objects, and cancels Stripe; export returns the user’s rows.
 
-*   **Artist Dashboard:** A dedicated portal for artists to manage client designs, track progress, and access advanced tools.
-*   **Bulk Stencil Generation:** Studios can upload multiple client designs and generate professional stencils in bulk, significantly reducing manual preparation time.
-*   **Client Collaboration Tools:** Secure sharing of designs and previews with clients, allowing for feedback and approvals within the platform.
-*   **Custom Style & Brush Import:** Artists can import their own custom brushes, textures, and style presets to maintain their unique artistic signature within the AI generation process.
-*   **Commercial Licensing & Usage Rights:** Clear terms for artists to use generated designs for their clients, with options for enhanced licensing for studio-specific design libraries.
+## 8. Messaging (Phase 1)
 
-## 7. Monetization Strategy
+**Clients:** “See this tattoo on your photo before you book.” Do **not** lead with AR or 20-year aging.
 
-The platform will employ a hybrid B2B2C model, combining tiered subscriptions for individual users with specialized B2B offerings for tattoo studios. This strategy is designed to capture value from both high-intent consumers seeking certainty and professional artists/studios seeking efficiency.
+**Artists:** “Walk in with a mockup and a stencil, not a screenshot of Midjourney.” Do not claim print-ready until the artist-ready stencil slice exits.
 
-### 7.1. Freemium Tier (Consumer Lead Generation)
+Anti-goals: not Midjourney, not a booking CRM, not a two-sided marketplace.
 
-*   **Offerings:** Limited daily generations (e.g., 3-5), basic style selection, watermarked low-resolution downloads, 2D photo mockup only.
-*   **Purpose:** Attract a wide user base, allow for experimentation, and serve as a viral marketing channel through social sharing of watermarked designs. This tier acts as a funnel for higher-value conversions.
+## 9. Success metric (Phase 1)
 
-### 7.2. Pro Pack (One-Time Consumer Purchase)
-
-*   **Price Point:** $14.99 - $19.99 (one-time purchase).
-*   **Offerings:** Unlimited generations for 30 days, high-resolution watermark-free downloads, full style library access, AR body preview, 1-2 professional stencil exports, basic iteration tools.
-*   **Purpose:** Convert high-intent users who are actively planning a tattoo and need a comprehensive design package for a single project. This directly addresses the "上身效果不确定" (uncertainty of on-body effect) pain point.
-
-### 7.3. Premium Subscription (Recurring Consumer Revenue)
-
-*   **Price Point:** $9.99/month or $59.99/year.
-*   **Offerings:** All Pro Pack features, plus: advanced iteration tools, priority generation queue, access to beta advanced simulation features (e.g., early access to Healing & Aging Slider), dedicated customer support.
-*   **Purpose:** Target tattoo enthusiasts, collectors, and individuals who require continuous access to advanced tools and features, particularly those seeking the ultimate "避免后悔" (avoid regret) solution.
-
-### 7.4. Studio Pro Subscription (B2B Recurring Revenue)
-
-*   **Price Point:** Tiered pricing based on studio size/number of artists (e.g., $49.99/month for single artist, $99.99/month for small studio).
-*   **Offerings:** All Premium features, plus: Artist Dashboard, Bulk Stencil Generation, Client Collaboration Tools, Custom Style & Brush Import, enhanced commercial licensing for client work, priority technical support.
-*   **Purpose:** Directly address the "给纹身师的交付难" (difficulty in delivering to tattoo artists) and "给纹身师省2小时" (saving artists 2 hours) pain points. Positions the platform as an essential business tool for studios.
-
-## 8. Marketing Strategy
-### 8.1. Core Messaging
-
-*   **For Consumers:** "Avoid Tattoo Regret: See Your Future Tattoo, Today." Emphasize the **Healing & Aging Simulation** as a groundbreaking feature that provides unprecedented certainty.
-*   **For Artists/Studios:** "Save 2 Hours Per Client: Professional Stencils & Confident Consultations." Position the platform as an efficiency tool that enhances their artistry and client experience.
-
-The development will follow a phased approach, prioritizing core functionality and gradually introducing advanced features to manage complexity and gather user feedback effectively.
-
-### 9.1. Phase 1: Minimum Viable Product (MVP)
-
-*   **Focus:** Core generation, basic 2D photo mockup, and professional stencil output.
-*   **Features:**
-    *   Text-to-Tattoo AI (basic styles, tattooable aesthetics).
-    *   Style & Element Selection (curated library, technically feasible guidance).
-    *   Placement & Body Part Selection (pre-visualization of body curves).
-    *   User Photo Upload (2D).
-    *   High-Fidelity 2D Mockup (basic blending, skin texture/tone realism).
-    *   Whiteboard Outline.
-    *   Professional Stencil (Line Art) Output (artist-ready, time-saving).
-    *   Personal Design Library.
-
-### 9.2. Phase 2: Enhanced Realism & AR Integration
-
-*   **Focus:** Introduce realistic on-body previews and improve visual fidelity.
-*   **Features:**
-    *   AI-Powered AR Preview (basic version, incorporating initial high-fidelity skin physics).
-    *   Full High-Fidelity Skin Physics (Pore & Texture Mapping, Hair-Aware Rendering, Melanin-Adaptive Ink Rendering, Dynamic Lighting).
-    *   Expanded Style & Element Library.
-    *   Basic Iteration & Refinement Tools.
-
-### 9.3. Phase 3: Advanced Simulation & B2B Tools
-
-*   **Focus:** Implement groundbreaking simulation features and dedicated B2B functionalities.
-*   **Features:**
-    *   **Tattoo Healing, Aging & Fading Simulation (Interactive Time Slider).**
-    *   **3D Scar-Covering & Uneven Skin Simulation** (3D Body Reconstruction, Topology-Aware Tattoo Mapping, Scar Integration Visualization).
-    *   Artist Dashboard.
-    *   Bulk Stencil Generation.
-    *   Client Collaboration Tools.
-    *   Custom Style & Brush Import.
-*   **Monetization:** Introduce Studio Pro Subscription.
-*   **Goal:** Establish market leadership, create a strong competitive moat with unique features, and attract professional studios as key clients.
-
-### 9.4. Phase 4: Ecosystem Expansion (Long-Term)
-
-*   **Focus:** Integrate with the broader tattoo ecosystem and explore new technologies.
-*   **Features:**
-    *   B2B / Artist API development.
-    *   Community features (e.g., design sharing, artist discovery, artist portfolio integration).
-    *   Integration with tattoo booking platforms.
-    *   Exploration of advanced haptic feedback for virtual try-on.
+One metric: **a real tattoo artist downloads a stencil from InkStudio and uses it in a client consult.** Vanity signups without that event do not count as product-market fit.

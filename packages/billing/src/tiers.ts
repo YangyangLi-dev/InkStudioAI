@@ -7,6 +7,16 @@ export const TIER_LIMITS = {
       ar: false,
       stencil: "basic" as const,
       bulkExport: false,
+      // Phase 2D
+      arWeb: false,
+      arIos: false,
+      // Phase 3A
+      aging: false,
+      // Phase 3B
+      scarCover: false,
+      // Phase 3C
+      studioDashboard: false,
+      studioMemberSeats: 0 as number | null,
     },
   },
   pro: {
@@ -17,6 +27,16 @@ export const TIER_LIMITS = {
       ar: true,
       stencil: "svg" as const,
       bulkExport: false,
+      // Phase 2D
+      arWeb: true,
+      arIos: true,
+      // Phase 3A
+      aging: true,
+      // Phase 3B
+      scarCover: false,
+      // Phase 3C
+      studioDashboard: false,
+      studioMemberSeats: 0 as number | null,
     },
   },
   studio: {
@@ -27,6 +47,16 @@ export const TIER_LIMITS = {
       ar: true,
       stencil: "svg" as const,
       bulkExport: true,
+      // Phase 2D
+      arWeb: true,
+      arIos: true,
+      // Phase 3A
+      aging: true,
+      // Phase 3B
+      scarCover: true,
+      // Phase 3C
+      studioDashboard: true,
+      studioMemberSeats: null as number | null,
     },
   },
 } as const;

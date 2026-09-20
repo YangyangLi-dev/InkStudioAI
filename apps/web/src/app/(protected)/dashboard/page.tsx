@@ -45,6 +45,13 @@ export default async function DashboardPage() {
     <main>
       <h1>Dashboard</h1>
       <p>Welcome, {session.user.email}</p>
+      <p>
+        <a href="/generate">Create your tattoo</a>
+        {" · "}
+        <a href="/library">My designs</a>
+        {" · "}
+        <a href="/upgrade">Upgrade your plan</a>
+      </p>
     </main>
   );
 }
